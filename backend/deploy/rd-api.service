@@ -1,0 +1,15 @@
+# systemd: server band/restart hone par API apne aap chalu.
+# Copy:  sudo cp deploy/rd-api.service /etc/systemd/system/
+[Unit]
+Description=RD Collection API
+After=network.target postgresql.service
+
+[Service]
+User=rdapp
+WorkingDirectory=/home/rdapp/RD_Collection_App/backend
+ExecStart=/home/rdapp/RD_Collection_App/backend/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 2 --proxy-headers
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

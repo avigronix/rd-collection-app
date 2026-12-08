@@ -1,0 +1,114 @@
+# RD Collection App — git me sirf zaroori source code + docs.
+# (app/, app/android/, app/ios/ aur backend/ ki apni .gitignore bhi hain — ye file sabse upar ka niyam hai.)
+
+# ---------------------------------------------------------------- Claude / AI files (git me nahi)
+CLAUDE.md
+**/CLAUDE.md
+CLAUDE.local.md
+**/CLAUDE.local.md
+.claude/
+**/.claude/
+START_PROMPT.md
+.mcp.json
+
+# ---------------------------------------------------------------- tests (git me nahi)
+backend/tests/
+app/test/
+app/integration_test/
+app/ios/RunnerTests/
+.pytest_cache/
+**/.pytest_cache/
+coverage/
+**/coverage/
+htmlcov/
+.coverage
+
+# ---------------------------------------------------------------- SECRETS (kabhi git me nahi)
+# Backend: DB password, JWT secret, Fernet key sirf .env me. .env.example (nakli values) jata hai.
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+# Android release key + iOS signing
+**/key.properties
+*.jks
+*.keystore
+*.p12
+*.p8
+*.pem
+*.key
+*.cer
+*.mobileprovision
+*.provisionprofile
+**/GoogleService-Info.plist
+**/google-services.json
+# DB backups / dumps (customer ka asli data) aur bank statement files
+*.dump
+*.sql.gz
+*.backup
+backups/
+*.xls
+*.xlsx
+*.csv
+!**/sample*.csv
+statements/
+uploads/
+
+# ---------------------------------------------------------------- build output / bani hui files
+release/
+*.apk
+*.aab
+*.ipa
+*.dSYM.zip
+app/build/
+app/android/build/
+app/android/app/build/
+app/android/app/.cxx/
+app/.dart_tool/
+app/.flutter-plugins
+app/.flutter-plugins-dependencies
+app/.pub-cache/
+app/.pub/
+app/ios/Pods/
+app/ios/.symlinks/
+app/ios/Flutter/Flutter.framework
+app/ios/Flutter/Flutter.podspec
+app/ios/Flutter/Generated.xcconfig
+app/ios/Flutter/ephemeral/
+app/ios/Flutter/flutter_export_environment.sh
+app/android/.gradle/
+app/android/local.properties
+app/android/app/debug/
+app/android/app/profile/
+app/android/app/release/
+*.symbols
+app.*.map.json
+
+# ---------------------------------------------------------------- Python
+backend/.venv/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.mypy_cache/
+.ruff_cache/
+
+# ---------------------------------------------------------------- logs / temp
+*.log
+logs/
+*.tmp
+*.swp
+
+# ---------------------------------------------------------------- Mac / editor
+.DS_Store
+**/.DS_Store
+.idea/
+**/.idea/
+*.iml
+.vscode/
+xcuserdata/
+**/xcuserdata/
+*.xcuserstate

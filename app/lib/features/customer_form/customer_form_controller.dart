@@ -1,0 +1,163 @@
+import 'package:get/get.dart';
+
+import '../../core/routes.dart';
+import '../../core/strings.dart';
+import '../../core/ui.dart';
+import '../../models/customer.dart';
+import '../../services/aadhaar_scan_service.dart';
+import '../../services/api_client.dart';
+import '../../services/api_service.dart';
+import '../../services/sync_service.dart';
+import '../../widgets/states.dart';
+
+/// Naya customer / customer badlo (admin, net chahiye). Aadhaar scan se naam + aakhri 4 digit.
+class CustomerFormController extends GetxController {
+  final int? id = int.tryParse(Get.parameters['id'] ?? '');
+  bool get isEdit => id != null;
+
+  final name = TextEditingController();
+  final mobile = TextEditingController();
+  final village = TextEditingController();
+  final address = TextEditingController();
+  final aadhaar4 = TextEditingController();
+  final sbNo = TextEditingController();
+  final notes = TextEditingController();
+
+  final collectorId = Rxn<int>();
+  final channel = 'whatsapp'.obs;
+  final passbookWith = Rxn<String>();
+  final sbStatus = Rxn<String>();
+  final sbPassbookWith = Rxn<String>();
+
+  final collectors = <Map<String, dynamic>>[].obs;
+  final ready = false.obs;
+  final saving = false.obs;
+  final scanning = false.obs;
+  final error = ''.obs;
+  final scanNote = ''.obs; // scan ke baad: kya bhara / kya nahi mila
+  final fieldErrors = <String, String>{}.obs;
+
+  ApiService get _api => Get.find<ApiService>();
+
+  @override
+  void onInit() {
+    super.onInit();
+    load();
+  }
+
+  Future<void> load() async {
+    error.value = '';
+    try {
+      final page = await _api.getUsers(role: 'collector');
+      collectors.assignAll((page['items'] as List)
+          .map((e) => Map<String, dynamic>.from(e as Map))
+          .where((u) => u['active'] == true));
+      if (isEdit && !ready.value) _fill(Customer.fromJson(await _api.getCustomer(id!)));
+      ready.value = true;
+    } on AppError catch (e) {
+      error.value = e.message;
+    }
+  }
+
+  void _fill(Customer c) {
+    name.text = c.name;
+    mobile.text = c.mobile;
+    village.text = c.village ?? '';
+    address.text = c.address ?? '';
+    aadhaar4.text = c.aadhaarLast4 ?? '';
+    sbNo.text = c.sbAccountNo ?? '';
+    notes.text = c.notes ?? '';
+    collectorId.value = c.collectorId;
+    channel.value = c.messageChannel;
+    passbookWith.value = c.rdPassbookWith;
+    sbStatus.value = c.sbStatus;
+    sbPassbookWith.value = c.sbPassbookWith;
+    // purani value list me na ho (vasuli wala hat gaya) => dropdown na toote
+    if (c.collectorId != null && !collectors.any((u) => u['id'] == c.collectorId)) {
+      collectors.add({'id': c.collectorId, 'name': c.collectorName ?? '#${c.collectorId}'});
+    }
+  }
+
+  /// Camera => naam + aakhri 4 bharo (user badal sakta hai). Photo kahin save nahi.
+  Future<void> scanAadhaar() async {
+    if (scanning.value) return;
+    scanning.value = true;
+    scanNote.value = '';
+    try {
+      final r = await AadhaarScanService.scan();
+      if (r == null) return; // camera band kiya
+      if (r.isEmpty) {
+        scanNote.value = S.aadhaarScanFailed;
+        return;
+      }
+      if (r.name != null) name.text = r.name!;
+      if (r.last4 != null) aadhaar4.text = r.last4!;
+      scanNote.value = [
+        r.isComplete ? S.aadhaarScanDone : S.aadhaarScanPartial,
+        if (r.dob != null) S.aadhaarDob(r.dob!),
+      ].join('\n');
+    } on AppError catch (e) {
+      scanNote.value = e.message;
+    } catch (_) {
+      scanNote.value = S.aadhaarScanFailed;
+    } finally {
+      scanning.value = false;
+    }
+  }
+
+  bool _validate() {
+    final errs = <String, String>{};
+    if (name.text.trim().length < 2) errs['name'] = S.nameShort;
+    if (!RegExp(r'^\d{10}$').hasMatch(mobile.text.trim())) errs['mobile'] = S.mobileWrong;
+    final a4 = aadhaar4.text.trim();
+    if (a4.isNotEmpty && !RegExp(r'^\d{4}$').hasMatch(a4)) errs['aadhaar'] = S.aadhaarWrong;
+    fieldErrors.assignAll(errs);
+    return errs.isEmpty;
+  }
+
+  static String? _text(TextEditingController c) => c.text.trim().isEmpty ? null : c.text.trim();
+
+  Map<String, dynamic> get body => {
+        'name': name.text.trim(),
+        'mobile': mobile.text.trim(),
+        'village': _text(village),
+        'address': _text(address),
+        'aadhaar_last4': _text(aadhaar4),
+        'collector_id': collectorId.value,
+        'message_channel': channel.value,
+        'rd_passbook_with': passbookWith.value,
+        'sb_status': sbStatus.value,
+        'sb_account_no': sbStatus.value == S.hai ? _text(sbNo) : null,
+        'sb_passbook_with': sbStatus.value == S.hai ? sbPassbookWith.value : null,
+        'notes': _text(notes),
+      };
+
+  Future<void> save() async {
+    if (saving.value || !_validate()) return;
+    saving.value = true;
+    error.value = '';
+    try {
+      final saved = isEdit ? await _api.updateCustomer(id!, body) : await _api.createCustomer(body);
+      await Get.find<SyncService>().saveCustomer(saved);
+      Get.find<SyncService>().changed.value++;
+      toast(S.customerSaved);
+      if (isEdit) {
+        Get.back(result: true);
+      } else {
+        Get.offNamed(Routes.customer(saved['id'] as int));
+      }
+    } on AppError catch (e) {
+      error.value = e.message;
+    } finally {
+      saving.value = false;
+    }
+  }
+
+  @override
+  void onClose() {
+    for (final c in [name, mobile, village, address, aadhaar4, sbNo, notes]) {
+      c.dispose();
+    }
+    super.onClose();
+  }
+}
