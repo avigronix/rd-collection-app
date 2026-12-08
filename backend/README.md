@@ -5,11 +5,11 @@ Ye server hai jise mobile app use karega. Sab commands **Mac Terminal** ki hain
 
 ## 1. Ek baar setup
 
-Zaroori: Python 3.12 aur PostgreSQL 16 (Homebrew se).
+Zaroori: Python 3.10 ya usse naya (server 3.10 par chalta hai) aur PostgreSQL 16 (Homebrew se).
 
 ```bash
 # Check
-python3.12 --version          # Python 3.12.x aana chahiye
+python3 --version             # 3.10 ya usse upar aana chahiye
 psql --version                # psql (PostgreSQL) 16.x
 pg_isready                    # "accepting connections" aana chahiye
 
@@ -23,7 +23,7 @@ Phir backend folder me:
 ```bash
 cd backend
 createdb rd_collection                     # database banao (ek hi baar)
-python3.12 -m venv .venv                   # virtual environment (packages ka alag dabba)
+python3 -m venv .venv                      # virtual environment (packages ka alag dabba)
 source .venv/bin/activate                  # isse chalu karo — line ke aage (.venv) dikhega
 pip install -r requirements.txt            # packages install
 cp .env.example .env                       # settings file banao, phir .env kholke values bharo
@@ -139,13 +139,13 @@ Sirf ginti dikhti hai (kitne transaction, kitne credit, kul jama, period). Credi
 
 ## 6. Server (VPS) par deploy
 
-Ubuntu 24.04 VPS (isme Python 3.12 pehle se aata hai), ek domain (jaise `rd.example.in`) jiska A record VPS ke IP par ho. Har command VPS par
+Ubuntu 22.04 ya 24.04 VPS (Python 3.10 ya upar pehle se aata hai), ek domain (jaise `rd.example.in`) jiska A record VPS ke IP par ho. Har command VPS par
 (`ssh root@<VPS-IP>`). Files: `deploy/` folder.
 
 ### 6.1 Ek baar setup
 ```bash
 # 1. Software
-sudo apt update && sudo apt install -y python3.12 python3.12-venv postgresql nginx certbot python3-certbot-nginx git
+sudo apt update && sudo apt install -y python3-venv postgresql nginx certbot python3-certbot-nginx git
 
 # 2. Alag user (root se app nahi chalate)
 sudo adduser --disabled-password --gecos "" rdapp
@@ -158,7 +158,7 @@ sudo -u postgres psql -c "CREATE DATABASE rd_collection OWNER rdapp;"
 sudo -u rdapp -i
 git clone <aapka-repo-url> RD_Collection_App      # ya laptop se scp/rsync
 cd RD_Collection_App/backend
-python3.12 -m venv .venv && .venv/bin/pip install -r requirements.txt
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 
 # 5. .env (laptop wali copy NAHI — naye secret banayein)
 cp .env.example .env && nano .env

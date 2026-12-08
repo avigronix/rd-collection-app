@@ -31,7 +31,7 @@ Windows laptop maan ke likha hai. Har step ke baad batayi gayi command chala ke 
 - git-scm.com se Git install karo. Check: terminal me `git --version`.
 
 ### 3. Python (backend ke liye)
-- python.org se Python 3.12 install karo. Install karte waqt **"Add Python to PATH"** tick karo.
+- python.org se Python 3.10 ya usse naya (3.12 bhi chalega) install karo. Install karte waqt **"Add Python to PATH"** tick karo.
 - Check: `python --version`
 
 ### 4. PostgreSQL (database)
