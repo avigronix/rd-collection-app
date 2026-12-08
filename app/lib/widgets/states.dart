@@ -16,9 +16,16 @@ class EmptyState extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.all(32),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Icon(icon, size: 48, color: AppColors.muted),
-            const SizedBox(height: 12),
-            Text(text, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.muted)),
+            Container(
+              width: 84,
+              height: 84,
+              decoration: BoxDecoration(color: AppColors.brandSoft, shape: BoxShape.circle),
+              child: Icon(icon, size: 40, color: Theme.of(context).colorScheme.primary),
+            ),
+            const SizedBox(height: 14),
+            Text(text,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: AppColors.muted, fontSize: 15, fontWeight: FontWeight.w500)),
           ]),
         ),
       );
@@ -36,7 +43,12 @@ class ErrorState extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.all(32),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Icon(Icons.cloud_off_outlined, size: 48, color: AppColors.muted),
+            Container(
+              width: 84,
+              height: 84,
+              decoration: const BoxDecoration(color: AppColors.dangerChip, shape: BoxShape.circle),
+              child: const Icon(Icons.cloud_off_outlined, size: 40, color: AppColors.dangerText),
+            ),
             const SizedBox(height: 12),
             Text(message, textAlign: TextAlign.center),
             if (onRetry != null) ...[

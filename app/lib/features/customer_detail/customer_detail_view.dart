@@ -10,6 +10,8 @@ import '../../widgets/account_card.dart';
 import '../../widgets/ask_dialog.dart';
 import '../../widgets/avatar.dart';
 import '../../widgets/states.dart';
+import '../../widgets/section_title.dart';
+import '../../widgets/icon_bubble.dart';
 import 'customer_detail_controller.dart';
 
 /// Customer ka page (design 02): upar card, RD accounts, passbook/SB/location, statement link.
@@ -101,18 +103,17 @@ class CustomerDetailView extends GetView<CustomerDetailController> {
         ),
       ),
       const SizedBox(height: 18),
-      Row(children: [
-        Expanded(
-          child: Text('${S.rdAccounts.toUpperCase()} · ${Fmt.monthLabel(Fmt.todayIndia(), year: false).toUpperCase()}',
-              style: const TextStyle(color: AppColors.muted, fontWeight: FontWeight.w700, letterSpacing: 0.5)),
-        ),
-        if (controller.isAdmin)
-          TextButton.icon(
-              key: const ValueKey('new-account'),
-              onPressed: controller.newAccount,
-              icon: const Icon(Icons.add),
-              label: const Text(S.newRd)),
-      ]),
+      SectionTitle(
+        '${S.rdAccounts} · ${Fmt.monthLabel(Fmt.todayIndia(), year: false)}',
+        padding: const EdgeInsets.fromLTRB(2, 0, 0, 0),
+        action: controller.isAdmin
+            ? TextButton.icon(
+                key: const ValueKey('new-account'),
+                onPressed: controller.newAccount,
+                icon: const Icon(Icons.add),
+                label: const Text(S.newRd))
+            : null,
+      ),
       const SizedBox(height: 6),
       if (accounts.isEmpty) const EmptyState(text: S.noAccounts, icon: Icons.savings_outlined),
       for (final a in accounts) ...[
@@ -122,20 +123,21 @@ class CustomerDetailView extends GetView<CustomerDetailController> {
       const SizedBox(height: 8),
       Card(
         child: Column(children: [
-          _InfoRow(S.rdPassbook, c.rdPassbookWith ?? '—'),
-          _InfoRow(S.sbAccount, _sbText(c)),
-          if (c.aadhaarLast4 != null) _InfoRow(S.aadhaar, S.aadhaarMasked(c.aadhaarLast4!)),
+          _InfoRow(S.rdPassbook, c.rdPassbookWith ?? '—', Icons.menu_book_outlined, AppColors.violet),
+          _InfoRow(S.sbAccount, _sbText(c), Icons.account_balance_outlined, AppColors.sky),
+          if (c.aadhaarLast4 != null)
+            _InfoRow(S.aadhaar, S.aadhaarMasked(c.aadhaarLast4!), Icons.badge_outlined, AppColors.orange),
           _locationRow(c),
           if (controller.isAdmin && controller.payersLoaded.value) _payersRow(context),
           if (controller.isAdmin)
             ListTile(
               key: const ValueKey('customer-pin'),
-              leading: const Icon(Icons.pin_outlined),
+              leading: const IconBubble(Icons.pin_outlined, AppColors.indigo, size: 36),
               title: const Text(S.customerPin),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => _askPin(context),
             ),
-          if ((c.notes ?? '').isNotEmpty) _InfoRow(S.notes, c.notes!),
+          if ((c.notes ?? '').isNotEmpty) _InfoRow(S.notes, c.notes!, Icons.sticky_note_2_outlined, AppColors.amber),
         ]),
       ),
     ]);
@@ -182,6 +184,7 @@ class CustomerDetailView extends GetView<CustomerDetailController> {
   }
 
   Widget _locationRow(Customer c) => ListTile(
+        leading: const IconBubble(Icons.home_outlined, AppColors.emerald, size: 36),
         title: const Text(S.homeLocation),
         subtitle: Text(c.hasLocation ? '${c.homeLat}, ${c.homeLng}' : S.locationNone),
         trailing: !controller.canSaveLocation
@@ -202,13 +205,14 @@ class CustomerDetailView extends GetView<CustomerDetailController> {
     final p = controller.payers;
     return Column(children: [
       ListTile(
+        leading: const IconBubble(Icons.qr_code_2, AppColors.indigo, size: 36),
         title: const Text(S.payers),
         trailing: Text(S.payersCount(p.length), style: const TextStyle(fontWeight: FontWeight.w600)),
       ),
       for (final e in p)
         ListTile(
           dense: true,
-          contentPadding: const EdgeInsets.only(left: 24, right: 8),
+          contentPadding: const EdgeInsets.only(left: 68, right: 8),
           title: Text('${e['payer_name'] ?? '—'}'),
           subtitle: Text('${e['payer_bank'] ?? ''} · ${e['payer_vpa_masked'] ?? ''}'),
           trailing: IconButton(
@@ -225,17 +229,24 @@ class CustomerDetailView extends GetView<CustomerDetailController> {
 }
 
 class _InfoRow extends StatelessWidget {
-  const _InfoRow(this.label, this.value);
+  const _InfoRow(this.label, this.value, this.icon, this.color);
 
   final String label;
   final String value;
+  final IconData icon;
+  final Color color;
 
   @override
   Widget build(BuildContext context) => ListTile(
+        leading: IconBubble(icon, color, size: 36),
         title: Text(label),
         trailing: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 200),
-          child: Text(value, textAlign: TextAlign.end, style: const TextStyle(color: AppColors.onlineChipText, fontWeight: FontWeight.w600)),
+          constraints: const BoxConstraints(maxWidth: 180),
+          child: Text(value,
+              textAlign: TextAlign.end,
+              style: value == '—'
+                  ? const TextStyle(color: AppColors.muted)
+                  : const TextStyle(color: AppColors.text, fontWeight: FontWeight.w600)),
         ),
       );
 }

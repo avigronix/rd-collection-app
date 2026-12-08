@@ -9,6 +9,7 @@ import '../../core/ui.dart';
 import '../../widgets/avatar.dart';
 import '../../widgets/loading_button.dart';
 import '../../widgets/states.dart';
+import '../../widgets/section_title.dart';
 import 'entry_controller.dart';
 
 /// Nayi Entry (design 04): amount bada, cash/online, vasuli wala, kab mila, kis period ka, hisaab, Save.
@@ -105,9 +106,15 @@ class EntryView extends GetView<EntryController> {
             if (controller.isAdmin) ...[
               const SizedBox(height: 14),
               Row(children: [
-                Expanded(child: _toggle(S.cash, controller.mode.value == 'cash', () => controller.setMode('cash'))),
+                Expanded(
+                  child: _toggle(S.cash, Icons.payments_outlined, AppColors.amber, controller.mode.value == 'cash',
+                      () => controller.setMode('cash')),
+                ),
                 const SizedBox(width: 10),
-                Expanded(child: _toggle(S.online, controller.mode.value == 'online', () => controller.setMode('online'))),
+                Expanded(
+                  child: _toggle(S.online, Icons.qr_code_2, AppColors.indigo, controller.mode.value == 'online',
+                      () => controller.setMode('online')),
+                ),
               ]),
               if (controller.mode.value == 'cash') ...[
                 const SizedBox(height: 14),
@@ -165,9 +172,20 @@ class EntryView extends GetView<EntryController> {
     }
   }
 
-  Widget _toggle(String label, bool on, VoidCallback tap) => on
-      ? FilledButton(onPressed: tap, child: Text(label))
-      : OutlinedButton(onPressed: tap, child: Text(label));
+  /// Cash (amber) / Online (indigo): chuna hua bhara rang, doosra halka.
+  Widget _toggle(String label, IconData icon, Color color, bool on, VoidCallback tap) => on
+      ? FilledButton.icon(
+          onPressed: tap,
+          style: FilledButton.styleFrom(backgroundColor: color),
+          icon: Icon(icon),
+          label: Text(label),
+        )
+      : OutlinedButton.icon(
+          onPressed: tap,
+          style: OutlinedButton.styleFrom(foregroundColor: color, backgroundColor: color.withValues(alpha: 0.06)),
+          icon: Icon(icon),
+          label: Text(label),
+        );
 
   Widget _periodCard() {
     final p = controller.period.value;
@@ -338,8 +356,5 @@ class _Label extends StatelessWidget {
   final String text;
 
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 6),
-        child: Text(text, style: const TextStyle(color: AppColors.muted, fontWeight: FontWeight.w700, letterSpacing: 0.5)),
-      );
+  Widget build(BuildContext context) => SectionTitle(text, padding: const EdgeInsets.only(bottom: 8));
 }

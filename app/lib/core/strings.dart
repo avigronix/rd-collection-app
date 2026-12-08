@@ -377,6 +377,14 @@ class S {
   // ---------------------------------------------------------------- customer app (A8)
   static String namaste(String name) => 'Namaste, $name';
   static const myAccounts = 'Mere RD account';
+  static const kulJamaLabel = 'Kul jama';
+  static const aajTakBaaki = 'Aaj tak baaki';
+  static const sabJama = 'Sab jama hai';
+  static const madeBy = 'Powered by';
+  static const madad = 'Madad';
+  static const madadChahiye = 'Madad chahiye?';
+  static const callKaro = 'Call karein';
+  static const whatsappKaro = 'WhatsApp karein';
   static const shikayat = 'Shikayat karein';
   static const shikayatHint = 'Kya dikkat hai? (jaise: paisa diya par entry nahi dikh rahi)';
   static String shikayatAbout(String amount, String date) => '$date ki $amount wali entry ke baare me shikayat';

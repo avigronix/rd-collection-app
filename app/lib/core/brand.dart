@@ -19,11 +19,11 @@ class Brand {
   static const logoWide = 'assets/brand/logo_wide.png';
 
   // Support
-  static const supportPhone = '9000000000'; // TODO client ka number
-  static const supportWhatsApp = '9000000000';
+  static const supportPhone = '9554066588';
+  static const supportWhatsApp = '9554066588';
 
   // Server (production). Development me --dart-define=SERVER_URL=... se badlein (config.dart).
-  static const serverUrl = 'https://rd.example.in';
+  static const serverUrl = 'https://rd.avigronix.com';
 
   // Raseed / message
   static const receiptHeader = 'RD Collection';

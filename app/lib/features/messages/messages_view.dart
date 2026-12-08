@@ -6,6 +6,7 @@ import '../../core/ui.dart';
 import '../../widgets/avatar.dart';
 import '../../widgets/paginated_list.dart';
 import '../../widgets/states.dart';
+import '../../widgets/section_title.dart';
 import 'messages_controller.dart';
 
 /// "Message baaki": tabs (Sab / Jama / Reminder / Edited ...), sabse pehla bada card (preview), neeche agle message.
@@ -158,10 +159,7 @@ class _Row extends GetView<MessagesController> {
     final edited = m['type'] == 'entry_edit';
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       if (first)
-        Padding(
-          padding: const EdgeInsets.fromLTRB(4, 8, 4, 6),
-          child: Text(S.agleMessage.toUpperCase(), style: const TextStyle(color: AppColors.muted, fontWeight: FontWeight.w700)),
-        ),
+        const SectionTitle(S.agleMessage, padding: EdgeInsets.fromLTRB(2, 10, 2, 8)),
       Card(
         child: ListTile(
           title: Row(children: [

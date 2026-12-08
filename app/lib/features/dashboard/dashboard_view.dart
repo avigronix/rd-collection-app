@@ -9,6 +9,8 @@ import '../../core/ui.dart';
 import '../../widgets/account_picker.dart';
 import '../../widgets/avatar.dart';
 import '../../widgets/home_placeholder.dart';
+import '../../widgets/icon_bubble.dart';
+import '../../widgets/section_title.dart';
 import '../../widgets/states.dart';
 import '../../widgets/sync_badge.dart';
 import 'dashboard_controller.dart';
@@ -69,66 +71,79 @@ class DashboardView extends GetView<DashboardController> {
       );
 
   Widget _actions(BuildContext context) => Row(children: [
-        _Action(S.nayiEntry, Icons.add, primary: true, onTap: () async {
+        _Action(S.nayiEntry, Icons.add_rounded, Brand.primary, primary: true, onTap: () async {
           final c = await pickAccount(context, controller.searchAccounts);
           if (c != null) await controller.newEntry(c);
         }),
-        _Action(S.onlineAaya, Icons.qr_code_2, badge: controller.count('bank_unknown'), onTap: () => controller.tab(2)),
-        _Action(S.message, Icons.chat_bubble_outline, badge: controller.count('messages_pending'), onTap: () => controller.tab(3)),
-        _Action(S.postOffice, Icons.mail_outline, onTap: () => controller.open(Routes.postOffice)),
+        _Action(S.onlineAaya, Icons.qr_code_2, AppColors.indigo,
+            badge: controller.count('bank_unknown'), onTap: () => controller.tab(2)),
+        _Action(S.message, Icons.chat_bubble_outline, AppColors.emerald,
+            badge: controller.count('messages_pending'), onTap: () => controller.tab(3)),
+        _Action(S.postOffice, Icons.local_post_office_outlined, AppColors.postOffice,
+            onTap: () => controller.open(Routes.postOffice)),
       ]);
 
   Widget _kaam() {
     final rows = [
-      (S.onlineMilanBaaki, controller.count('bank_unknown'), AppColors.cash, () => controller.tab(2), S.nPayment),
-      (S.messageBhejneHain, controller.count('messages_pending'), AppColors.successText, () => controller.tab(3), null),
-      (S.lateAccounts, controller.count('defaulted_accounts'), AppColors.dangerText, () => controller.open(Routes.report('baaki')), S.nAccount),
-      (S.handoverBaaki, controller.count('handovers_pending'), AppColors.cash, () => controller.open(Routes.handovers), null),
-      (S.shikayatBaaki, controller.count('complaints_open'), AppColors.dangerText, () => controller.open(Routes.complaints), null),
-      (S.alertsLabel, controller.count('alerts_7_days'), AppColors.dangerText, () => controller.open(Routes.alerts), null),
-      (S.syncBaakiPhones, controller.count('sync_pending'), AppColors.cash, () => controller.open(Routes.users), null),
-      (S.poReadyLabel, controller.count('po_ready'), Brand.primary, () => controller.open(Routes.postOffice), S.nAccount),
+      (S.onlineMilanBaaki, controller.count('bank_unknown'), AppColors.indigo, Icons.qr_code_2, () => controller.tab(2), S.nPayment),
+      (S.messageBhejneHain, controller.count('messages_pending'), AppColors.emerald, Icons.chat_bubble_outline,
+          () => controller.tab(3), null),
+      (S.lateAccounts, controller.count('defaulted_accounts'), AppColors.rose, Icons.warning_amber_rounded,
+          () => controller.open(Routes.report('baaki')), S.nAccount),
+      (S.handoverBaaki, controller.count('handovers_pending'), AppColors.orange, Icons.handshake_outlined,
+          () => controller.open(Routes.handovers), null),
+      (S.shikayatBaaki, controller.count('complaints_open'), AppColors.rose, Icons.support_agent,
+          () => controller.open(Routes.complaints), null),
+      (S.alertsLabel, controller.count('alerts_7_days'), AppColors.rose, Icons.notifications_active_outlined,
+          () => controller.open(Routes.alerts), null),
+      (S.syncBaakiPhones, controller.count('sync_pending'), AppColors.amber, Icons.sync_problem_outlined,
+          () => controller.open(Routes.users), null),
+      (S.poReadyLabel, controller.count('po_ready'), AppColors.postOffice, Icons.local_post_office_outlined,
+          () => controller.open(Routes.postOffice), S.nAccount),
     ].where((r) => r.$2 > 0).toList();
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(S.aajKaKaam.toUpperCase(), style: const TextStyle(color: AppColors.muted, fontWeight: FontWeight.w700)),
-          if (rows.isEmpty)
-            const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: Text(S.sabKaamHoGaya)),
-          for (final (label, n, color, onTap, fmt) in rows)
-            InkWell(
-              onTap: onTap,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                child: Row(children: [
-                  Icon(Icons.circle, size: 10, color: color),
-                  const SizedBox(width: 12),
-                  Expanded(child: Text(label, style: const TextStyle(fontSize: 15))),
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const SectionTitle(S.aajKaKaam),
+      Card(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Column(children: [
+            if (rows.isEmpty)
+              const ListTile(
+                leading: IconBubble(Icons.check_rounded, AppColors.emerald, size: 40),
+                title: Text(S.sabKaamHoGaya),
+              ),
+            for (final (i, (label, n, color, icon, onTap, fmt)) in rows.indexed) ...[
+              if (i > 0) const Divider(indent: 68),
+              ListTile(
+                onTap: onTap,
+                leading: IconBubble(icon, color, size: 40),
+                title: Text(label, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                   StatusChip(fmt == null ? '$n' : fmt(n), bg: color.withValues(alpha: 0.12), fg: color),
+                  const SizedBox(width: 4),
+                  const Icon(Icons.chevron_right, color: AppColors.muted, size: 20),
                 ]),
               ),
-            ),
-        ]),
+            ],
+          ]),
+        ),
       ),
-    );
+    ]);
   }
 
   Widget _cash() {
     if (controller.cash.isEmpty) return const SizedBox.shrink();
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Row(children: [
-        Expanded(
-          child: Text(S.vasuliWaleCash.toUpperCase(), style: const TextStyle(color: AppColors.muted, fontWeight: FontWeight.w700)),
-        ),
-        TextButton(onPressed: () => controller.open(Routes.handovers), child: const Text(S.sabDekho)),
-      ]),
+      SectionTitle(S.vasuliWaleCash,
+          padding: const EdgeInsets.fromLTRB(2, 0, 0, 0),
+          action: TextButton(onPressed: () => controller.open(Routes.handovers), child: const Text(S.sabDekho))),
       SizedBox(
-        height: 116,
+        height: 124,
         child: ListView(scrollDirection: Axis.horizontal, children: [
           for (final c in controller.cash)
-            SizedBox(
+            Container(
               width: 170,
+              margin: const EdgeInsets.only(right: 10, bottom: 6),
               child: Card(
                 child: InkWell(
                   borderRadius: BorderRadius.circular(18),
@@ -142,7 +157,8 @@ class DashboardView extends GetView<DashboardController> {
                         Expanded(child: Text(c['collector_name'].toString(), overflow: TextOverflow.ellipsis)),
                       ]),
                       const Spacer(),
-                      Text(Fmt.rupees(c['cash_in_hand'].toString()), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+                      Text(Fmt.rupees(c['cash_in_hand'].toString()),
+                          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.cashChipText)),
                       Text('${S.todayCashLabel} ${Fmt.rupees(c['today_cash'].toString())}',
                           style: const TextStyle(color: AppColors.muted, fontSize: 12)),
                     ]),
@@ -167,7 +183,7 @@ class _Hero extends StatelessWidget {
     final month = Map<String, dynamic>.from(d['month'] as Map);
     return Container(
       padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(color: Brand.primaryDark, borderRadius: BorderRadius.circular(22)),
+      decoration: AppDecor.hero(),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Expanded(
@@ -183,7 +199,7 @@ class _Hero extends StatelessWidget {
           ),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(14)),
+            decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(14)),
             child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
               const Text(S.isMahine, style: TextStyle(color: Colors.white70, fontSize: 12)),
               Text(Fmt.rupees(month['total'].toString()),
@@ -193,9 +209,9 @@ class _Hero extends StatelessWidget {
         ]),
         const SizedBox(height: 14),
         Row(children: [
-          Expanded(child: _Tile(S.cash, today['cash'].toString(), month['cash'].toString(), AppColors.cash)),
+          Expanded(child: _Tile(S.cash, today['cash'].toString(), month['cash'].toString(), const Color(0xFFFCD34D))),
           const SizedBox(width: 10),
-          Expanded(child: _Tile(S.online, today['online'].toString(), month['online'].toString(), AppColors.onlineChip)),
+          Expanded(child: _Tile(S.online, today['online'].toString(), month['online'].toString(), const Color(0xFFC7D2FE))),
         ]),
       ]),
     );
@@ -213,12 +229,16 @@ class _Tile extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.08), borderRadius: BorderRadius.circular(16)),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.14),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+        ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             Icon(Icons.circle, size: 9, color: dot),
             const SizedBox(width: 6),
-            Text(label, style: TextStyle(color: dot)),
+            Text(label, style: TextStyle(color: dot, fontWeight: FontWeight.w700)),
           ]),
           FittedBox(
             child: Text(Fmt.rupees(today), style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800)),
@@ -229,10 +249,11 @@ class _Tile extends StatelessWidget {
 }
 
 class _Action extends StatelessWidget {
-  const _Action(this.label, this.icon, {required this.onTap, this.primary = false, this.badge = 0});
+  const _Action(this.label, this.icon, this.color, {required this.onTap, this.primary = false, this.badge = 0});
 
   final String label;
   final IconData icon;
+  final Color color;
   final VoidCallback onTap;
   final bool primary;
   final int badge;
@@ -242,24 +263,18 @@ class _Action extends StatelessWidget {
         child: InkWell(
           borderRadius: BorderRadius.circular(18),
           onTap: onTap,
-          child: Column(children: [
-            Badge(
-              isLabelVisible: badge > 0,
-              label: Text('$badge'),
-              child: Container(
-                width: 60,
-                height: 60,
-                decoration: BoxDecoration(
-                  color: primary ? Brand.primary : AppColors.card,
-                  borderRadius: BorderRadius.circular(18),
-                  border: primary ? null : Border.all(color: AppColors.border),
-                ),
-                child: Icon(icon, color: primary ? Colors.white : AppColors.online),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Column(children: [
+              Badge(
+                isLabelVisible: badge > 0,
+                label: Text('$badge'),
+                child: IconBubble(icon, color, size: 58, filled: primary),
               ),
-            ),
-            const SizedBox(height: 6),
-            Text(label, textAlign: TextAlign.center, style: const TextStyle(fontSize: 13)),
-          ]),
+              const SizedBox(height: 8),
+              Text(label, textAlign: TextAlign.center, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+            ]),
+          ),
         ),
       );
 }

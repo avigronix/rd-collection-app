@@ -1,6 +1,5 @@
 import 'package:get/get.dart';
 
-import '../../core/brand.dart';
 import '../../core/formatters.dart';
 import '../../core/strings.dart';
 import '../../core/theme.dart';
@@ -11,6 +10,7 @@ import '../../widgets/home_placeholder.dart';
 import '../../widgets/paginated_list.dart';
 import '../../widgets/states.dart';
 import '../../widgets/sync_badge.dart';
+import '../../widgets/section_title.dart';
 import 'hisaab_controller.dart';
 
 /// Vasuli wale ka "Hisaab": aaj liya, haath me cash, "Admin ko cash diya", handover list, meri entries.
@@ -42,7 +42,7 @@ class HisaabView extends GetView<HisaabController> {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Container(
         padding: const EdgeInsets.all(18),
-        decoration: BoxDecoration(color: Brand.primaryDark, borderRadius: BorderRadius.circular(20)),
+        decoration: AppDecor.hero(),
         child: Row(children: [
           Expanded(child: _HeroNumber(S.aajLiya, Fmt.paiseToText(controller.todayCashPaise.value))),
           Expanded(child: _HeroNumber(S.haathMeCash, Fmt.paiseToText(controller.cashInHandPaise))),
@@ -113,11 +113,7 @@ class _Section extends StatelessWidget {
   final String text;
 
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 6),
-        child: Text(text.toUpperCase(),
-            style: const TextStyle(color: AppColors.muted, fontWeight: FontWeight.w700, letterSpacing: 0.5)),
-      );
+  Widget build(BuildContext context) => SectionTitle(text);
 }
 
 /// Ek handover: maanga / mila / farak (laal) / status. Admin screen bhi isi ko use karti hai.

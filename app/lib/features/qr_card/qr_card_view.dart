@@ -78,7 +78,7 @@ class QrCardView extends GetView<QrCardController> {
       child: Column(children: [
         Container(
           width: double.infinity,
-          color: Brand.primaryDark,
+          decoration: BoxDecoration(gradient: AppDecor.hero().gradient),
           padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 12),
           child: const Column(children: [
             Text(Brand.companyName,

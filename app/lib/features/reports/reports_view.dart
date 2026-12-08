@@ -8,6 +8,8 @@ import '../../core/theme.dart';
 import '../../core/ui.dart';
 import '../../widgets/avatar.dart';
 import '../../widgets/states.dart';
+import '../../widgets/section_title.dart';
+import '../../widgets/icon_bubble.dart';
 import 'reports_controller.dart';
 
 /// Report (design 08): kul vasooli + chart (cash niche, online upar), vasuli wale, shortcuts.
@@ -58,12 +60,12 @@ class ReportsView extends GetView<ReportsController> {
                 mainAxisSpacing: 8,
                 crossAxisSpacing: 8,
                 children: [
-                  _Shortcut(S.baakiWale, Icons.warning_amber_outlined, () => controller.openList('baaki')),
-                  _Shortcut(S.monthlyReport, Icons.calendar_month_outlined, () => controller.openList('monthly')),
-                  _Shortcut(S.growthReport, Icons.trending_up, () => controller.openList('growth')),
-                  _Shortcut(S.auditLog, Icons.history, () => controller.openList('audit')),
-                  _Shortcut(S.handoverTitle, Icons.handshake_outlined, () => controller.open(Routes.handovers)),
-                  _Shortcut(S.alerts, Icons.notifications_outlined, () => controller.open(Routes.alerts)),
+                  _Shortcut(S.baakiWale, Icons.warning_amber_rounded, AppColors.rose, () => controller.openList('baaki')),
+                  _Shortcut(S.monthlyReport, Icons.calendar_month_outlined, AppColors.sky, () => controller.openList('monthly')),
+                  _Shortcut(S.growthReport, Icons.trending_up, AppColors.emerald, () => controller.openList('growth')),
+                  _Shortcut(S.auditLog, Icons.history, AppColors.violet, () => controller.openList('audit')),
+                  _Shortcut(S.handoverTitle, Icons.handshake_outlined, AppColors.orange, () => controller.open(Routes.handovers)),
+                  _Shortcut(S.alerts, Icons.notifications_outlined, AppColors.indigo, () => controller.open(Routes.alerts)),
                 ],
               ),
             ]),
@@ -71,10 +73,7 @@ class ReportsView extends GetView<ReportsController> {
         }),
       );
 
-  Widget _title(String t) => Padding(
-        padding: const EdgeInsets.only(bottom: 6),
-        child: Text(t.toUpperCase(), style: const TextStyle(color: AppColors.muted, fontWeight: FontWeight.w700)),
-      );
+  Widget _title(String t) => SectionTitle(t);
 
   Widget _chartCard() {
     final days = controller.days;
@@ -222,10 +221,11 @@ class _Legend extends StatelessWidget {
 }
 
 class _Shortcut extends StatelessWidget {
-  const _Shortcut(this.label, this.icon, this.onTap);
+  const _Shortcut(this.label, this.icon, this.color, this.onTap);
 
   final String label;
   final IconData icon;
+  final Color color;
   final VoidCallback onTap;
 
   @override
@@ -237,7 +237,7 @@ class _Shortcut extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.all(12),
             child: Row(children: [
-              Icon(icon, color: AppColors.online),
+              IconBubble(icon, color, size: 38),
               const SizedBox(width: 10),
               Expanded(child: Text(label, style: const TextStyle(fontWeight: FontWeight.w600), maxLines: 2)),
             ]),

@@ -61,7 +61,9 @@ class AccountCard extends StatelessWidget {
                 value: a.monthProgress,
                 minHeight: 8,
                 backgroundColor: AppColors.progressTrack,
-                color: Brand.primary,
+                color: a.status == 'defaulted'
+                    ? AppColors.rose
+                    : (a.monthFull || a.allPaid ? AppColors.emerald : Brand.primary),
               ),
             ),
             const SizedBox(height: 8),

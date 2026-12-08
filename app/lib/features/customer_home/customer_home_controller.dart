@@ -1,5 +1,6 @@
 import 'package:get/get.dart';
 
+import '../../core/formatters.dart';
 import '../../core/routes.dart';
 import '../../core/strings.dart';
 import '../../models/rd_account.dart';
@@ -19,6 +20,10 @@ class CustomerHomeController extends GetxController {
   int _page = 1;
 
   ApiService get _api => Get.find<ApiService>();
+
+  /// Sab account ka jod (upar wale rangeen card ke liye), paise me.
+  int get totalJamaPaise => accounts.fold(0, (sum, a) => sum + (Fmt.toPaise(a.totalJama) ?? 0));
+  int get baakiPaise => accounts.fold(0, (sum, a) => sum + a.baakiPaise);
 
   @override
   void onInit() {

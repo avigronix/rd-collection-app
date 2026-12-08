@@ -7,6 +7,7 @@ import '../../core/ui.dart';
 import '../../widgets/ask_dialog.dart';
 import '../../widgets/avatar.dart';
 import '../../widgets/states.dart';
+import '../../widgets/section_title.dart';
 import '../hisaab/hisaab_view.dart';
 import 'handover_controller.dart';
 
@@ -65,10 +66,7 @@ class HandoverView extends GetView<HandoverController> {
         }),
       );
 
-  Widget _title(String t) => Padding(
-        padding: const EdgeInsets.only(bottom: 6),
-        child: Text(t.toUpperCase(), style: const TextStyle(color: AppColors.muted, fontWeight: FontWeight.w700)),
-      );
+  Widget _title(String t) => SectionTitle(t);
 
   Future<void> _confirm(BuildContext context, Map<String, dynamic> h) async {
     final amt = await askText(context, S.receivedAmount, money: true, initial: h['amount'].toString());

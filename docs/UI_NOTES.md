@@ -8,21 +8,23 @@ Live design canvas: https://claude.ai/artifact/5XCu5XZ5Vu8F5PVvYdP2EQ
 
 | Token | Value | Use |
 | --- | --- | --- |
-| Background | #F4F6F5 | screens |
-| Card | #FFFFFF, border #E3E7EA, radius 16–20 | cards, lists |
+| Background | #F3F6FA | screens |
+| Card | #FFFFFF, halki shadow + border #EDF0F4, radius 18 | cards, lists |
 | Text | #0F172A | main |
 | Muted | #5B6474 | sub text, labels |
 | Primary (teal) | #0E7C66 | primary buttons, active tab |
-| Primary dark | #0E4F43 | dashboard hero card |
+| Primary dark | #0E4F43 | hero cards (gradient: `AppDecor.hero()`) |
 | Cash | #D97706 / chip #FEF3C7 + #92400E | everywhere cash |
 | Online | #4F46E5 / chip #E0E7FF + #3730A3 | everywhere online |
 | Success chip | #DCFCE7 + #166534 | Poora, Theek, synced |
 | Danger chip | #FEE2E2 + #991B1B | baaki, farak |
 | Edited chip | #FFEDD5 + #9A3412 | Edited |
 | Sync baaki | #FEF3C7 + #92400E | SyncBadge pending |
-| Post Office | #7F1D3A | PO hero |
+| Post Office | #9F1239 | PO hero (gradient) |
+| Accent | indigo #4F46E5, amber #D97706, rose #E11D48, sky #0284C7, violet #7C3AED, emerald #059669, orange #EA580C | `IconBubble` (rangeen icon dabba), shortcut, avatar (naam se rang) |
 | Calendar | Poora #BFE6D8, Adhoora #FDE4B3, Chhoota #FBCACA, Aage #EEF1F3, Aaj #0E7C66 | month calendar |
 
+- Common UI: section heading = `SectionTitle` (rangeen line + bade akshar), icon = `IconBubble`, hero = `AppDecor.hero()`, tabs = SegmentedButton (chuna hua bhara rang). Login: upar gradient + form card.
 - Day names in English: Monday, Tuesday, Wednesday, Thursday, Friday, Saturday, Sunday (setting label: "Sunday chhodo"). Not "Ravivar".
 - Online screen subtitle: "HDFC statement se" (no SMS, no Axis for now).
 - Font: system default (Roboto). Sizes: title 20–22 bold, card title 15–16 semibold, body 14–15, small 12. Amounts with Indian grouping (₹1,02,300).

@@ -81,7 +81,7 @@ class PostOfficeView extends GetView<PostOfficeController> {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Container(
         padding: const EdgeInsets.all(18),
-        decoration: BoxDecoration(color: AppColors.postOffice, borderRadius: BorderRadius.circular(22)),
+        decoration: AppDecor.hero(AppColors.postOffice),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Text(S.poReadyHero, style: TextStyle(color: Colors.white70)),
           FittedBox(
