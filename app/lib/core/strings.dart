@@ -22,7 +22,7 @@ class S {
   static const password = 'Password';
   static const pin = 'PIN (4 digit)';
   static const loginAsCustomer = 'Main customer hoon (PIN se login)';
-  static const loginAsStaff = 'Admin / Vasuli wala (password se login)';
+  static const loginAsStaff = 'Admin / Collector (password se login)';
   static const loginButton = 'Login karein';
   static const mobileWrong = '10 digit ka mobile number daalein';
 
@@ -45,6 +45,11 @@ class S {
   static const pinVerifyInfo = 'Naye phone par pehle se bana PIN daalein';
   static const pinNotSame = 'Dono PIN alag hain — phir se banayein';
   static const pinWrong = 'PIN galat hai';
+  static const changePin = 'PIN badlo';
+  static const oldPin = 'Purana PIN';
+  static const newPin = 'Naya PIN';
+  static const pinRule = 'PIN sirf 4 number ka hota hai';
+  static const pinChanged = 'PIN badal gaya — agli baar naya PIN daalein';
   static String pinLeft(int n) => 'PIN galat hai — $n baar aur';
   static String pinLocked(int minutes) => 'Bahut baar galat PIN. $minutes minute baad try karein';
   static const forgotPin = 'PIN bhool gaye? Dobara login karein';
@@ -52,7 +57,7 @@ class S {
   // home placeholders
   static String hello(String name) => 'Namaste, $name';
   static const roleAdmin = 'Admin';
-  static const roleCollector = 'Vasuli wala';
+  static const roleCollector = 'Collector';
   static const roleCustomer = 'Customer';
   static const comingSoon = 'Ye screen agle milestone me banegi';
   static const syncPendingLogout = 'Phone me entries sync baaki hain. Pehle net chalu karke sync karein, phir logout.';
@@ -83,7 +88,9 @@ class S {
   static const allSyncedNow = 'Sab sync ho gaya';
   static const syncTitle = 'Sync';
   static const syncNow = 'Abhi sync karo';
-  static const syncInfo = 'Net aate hi apne-aap sync hoti hai (app khulne par, har 15 min, net wapas aane par).';
+  static const syncInfo = 'Bina net ke bhi entry karein — entry phone me surakshit rehti hai, gayab nahi hoti. '
+      'Net aate hi apne-aap server par chali jaati hai (app khulne par, har 15 min, net wapas aane par). '
+      'Ek entry kabhi do baar nahi judti.';
   static const syncFailedTitle = 'Server ne ye entries nahi li';
   static const syncFailedHelp = 'Ye phone me hi rahengi aur har sync me dobara jayengi. Admin ko batayein.';
   static String syncFailedCount(int n) => '$n entry me galti';
@@ -96,7 +103,7 @@ class S {
   static const noSearchResult = 'Is naam/mobile se koi customer nahi';
   static String rdCount(int n) => '$n RD account';
   static String baaki(String amount) => '$amount baaki';
-  static String collectorChip(String name) => 'Vasuli: $name';
+  static String collectorChip(String name) => 'Collector: $name';
 
   // customer detail
   static const rdAccounts = 'RD account';
@@ -110,6 +117,8 @@ class S {
   static String shareLinkText(String name, String url) => '$name ji, aapka RD khata yahan dekhein: $url';
   static const homeLocation = 'Ghar ki location';
   static const locationNone = 'Save nahi hai';
+  static const locationIsSaved = 'Save hai ✓';
+  static const locationHelp = 'Ghar par khade hokar save karein. Entry ghar se 500 m door hui to admin ko alert.';
   static const locationSave = 'Location save karein';
   static const locationChange = 'Location badlein';
   static const locationSaved = 'Location save ho gayi';
@@ -125,17 +134,17 @@ class S {
   static const newCustomerTitle = 'Naya customer';
   static const editCustomerTitle = 'Customer badlein';
   static const name = 'Naam';
-  static const village = 'Gaon';
+  static const dob = 'Janm tithi (DOB)';
+  static String dobYearOnly(String year) => 'Aadhaar par sirf saal mila ($year) — janm tithi khud chunein';
   static const address = 'Pata';
   static const aadhaarLast4 = 'Aadhaar ke aakhri 4 digit';
   static const aadhaarScan = 'Aadhaar scan';
-  static const aadhaarScanInfo = 'Photo save nahi hoti. Sirf naam aur aakhri 4 digit bharte hain.';
+  static const aadhaarScanInfo = 'Photo save nahi hoti. Sirf naam, janm tithi aur aakhri 4 digit bharte hain.';
   static const aadhaarScanWebOnly = 'Scan sirf phone par chalta hai';
   static const aadhaarScanFailed = 'Saaf photo lein — kuch padha nahi gaya';
   static const aadhaarScanPartial = 'Kuch cheez nahi mili — saaf photo lein ya khud bharein';
   static const aadhaarScanDone = 'Scan se bhara gaya — ek baar check kar lein';
-  static String aadhaarDob(String dob) => 'Janm tithi (sirf dekhne ke liye, save nahi hoti): $dob';
-  static const collector = 'Vasuli wala';
+  static const collector = 'Collector';
   static const noCollector = 'Koi nahi (admin khud)';
   static const messageChannel = 'Message kaise bhejein';
   static const whatsapp = 'WhatsApp';
@@ -158,8 +167,8 @@ class S {
   static String maturity(String date) => 'Maturity $date';
   static String jamaOf(String jama, String yog) => 'Jama $jama / $yog';
   static const jama = 'Jama';
-  static const yog = 'Yog';
-  static const shesh = 'Shesh';
+  static const yog = 'Total';
+  static const shesh = 'Baaki';
   static const monthPoora = 'Mahina poora';
   static const poora = 'Poora';
   static const adhoora = 'Adhoora';
@@ -168,6 +177,10 @@ class S {
   static String advance(String amount) => '$amount aage';
   static String kisht(String done) => '$done kisht';
   static String kulJama(String amount) => 'Kul jama $amount';
+  static String kulJamaWithOld(String amount, int old) => 'Kul jama $amount (app se pehle ki $old kisht milakar)';
+  static const monthPrepaid = 'Is mahine ki kisht pehle se jama';
+  static const oldInstallmentsShort = 'App se pehle jama kisht';
+  static const entryFromLabel = 'App me entry kab se';
   static const poNoMissing = 'PO no. baaki';
   static const statusLate = 'Late (default)';
   static const statusDiscontinued = 'Band';
@@ -181,8 +194,8 @@ class S {
   static const edited = 'Edited';
   static const cash = 'Cash';
   static const online = 'Online';
-  static String dayInfo(String weekday, String date, String due, String paid) =>
-      '$weekday $date · due $due · aaya $paid';
+  static String dayInfo(String weekday, String date, String due, String paid, String milaOn) =>
+      '$weekday $date · due $due · aaya $paid${milaOn.isEmpty ? '' : ' · paisa mila $milaOn'}';
   static const qr = 'QR card';
 
   // account form
@@ -196,8 +209,12 @@ class S {
   static const poAccountNo = 'PO account no. (12 digit)';
   static const aslaasNo = 'ASLAAS no.';
   static const postOfficeName = 'Post office ka naam';
-  static const oldInstallments = 'Kisht pehle jama';
-  static const oldInstallmentsInfo = 'Purana khata: app se pehle Post Office me kitni kisht jama ho chuki (naya = 0)';
+  static const oldAccountSwitch = 'Purana khata hai? (app se pehle khula)';
+  static const oldAccountSwitchInfo = 'Naya khata hai to ise band hi rehne dein';
+  static const oldInstallments = 'App se pehle kitni kisht Post Office me jama hui';
+  static const oldInstallmentsInfo = 'Ye mahine jama maane jayenge, inki entry app me nahi hogi';
+  static String entryStartsFrom(String date) => 'App me entry $date se shuru hogi';
+  static const oldMissing = 'Kitni kisht jama hui likhein (1 ya zyada)';
   static const status = 'Status';
   static const statusActive = 'Chalu (active)';
   static const statusDiscontinuedLong = 'Band (discontinued)';
@@ -208,7 +225,7 @@ class S {
   static const dailyMoreThanMonthly = 'Roz ka amount mahine ke amount se zyada nahi ho sakta';
   static const monthNotFull = 'Is hisaab se mahina poora nahi hoga';
   static const poNoWrong = 'PO account no. 12 digit ka ho (ya khaali)';
-  static const oldWrong = 'Kisht pehle jama 0 se 59 tak';
+  static const oldWrong = 'Kisht 1 se 59 tak likhein';
   static const pickDate = 'Tareekh chunein';
   static const accountSaved = 'RD account save ho gaya';
   static const accountClosedGone = 'Khata closed — ab list me nahi dikhega';
@@ -227,15 +244,21 @@ class S {
   static const accountEntry = 'Is account me entry';
   static const pickAccount = 'Kis RD account me?';
   static const amount = 'AMOUNT';
-  static const collectorLabel = 'VASULI WALA';
+  static const collectorLabel = 'COLLECTOR';
   static const khud = 'Khud';
   static const receivedOn = 'Paisa kab mila';
   static String todayDate(String d) => 'Aaj, $d';
   static const periodLabel = 'KIS PERIOD KA PAISA';
   static const periodAuto = 'Aaj';
   static const periodDates = 'Date chuno';
-  static const periodFullMonth = 'Poora mahina';
-  static const periodMonth = 'Month';
+  static const periodFullMonth = 'Ye mahina';
+  static const periodMonth = 'Doosra mahina';
+  static const periodAutoHelp = 'Paisa apne aap lagega: pehle aaj ka din, phir pichhle baaki din (purane pehle), '
+      'phir aage ke din. Jaise ₹100 roz me 8 tarikh ko ₹800 mile aur 1–8 baaki the, to 1 se 8 tarikh sab jama.';
+  static const datesHelp = 'Din par tap karke chunein — kai din chun sakte hain. Dobara tap = hatao.';
+  static const datesUpToToday = '1 tarikh se aaj tak';
+  static const datesClear = 'Saaf karo';
+  static String datesPicked(int n) => '$n din chune';
   static const advanceNote = 'Advance zyada se zyada agle mahine ke end tak';
   static const pickDates = 'Din chuniye';
   static const pickMonthLabel = 'Mahina chunein';
@@ -308,7 +331,7 @@ class S {
   static String received(String amount) => 'Mila $amount';
 
   // admin: handover
-  static const handoverTitle = 'Vasuli wale · haath me cash';
+  static const handoverTitle = 'Collector · haath me cash';
   static const pendingHandovers = 'Confirm karne hain';
   static const noPendingHandovers = 'Koi handover baaki nahi';
   static const confirm = 'Confirm';
@@ -317,7 +340,7 @@ class S {
   static const rejectReason = 'Kyun mana kar rahe hain';
   static const takeCash = 'Cash liya';
   static String pendingAsk(String amount) => 'Maanga $amount';
-  static const allCollectors = 'Sab vasuli wale';
+  static const allCollectors = 'Sab collector';
   static const todayCashLabel = 'Aaj';
 
   // ---------------------------------------------------------------- online aaya (A6)
@@ -325,25 +348,30 @@ class S {
   static const onlineSub = 'HDFC statement se';
   static const statement = 'Statement';
   static const bankMeAaya = 'Bank me aaya';
-  static const juda = 'Juda';
-  static const pehchaanBaaki = 'Pehchaan baaki';
-  static const rdNahi = 'RD nahi';
+  static const juda = 'Jud gaye';
+  static const pehchaanBaaki = 'Pata karo';
+  static const rdNahi = 'RD ka nahi';
   static String tabCount(String label, int n) => '$label ($n)';
-  static const tabBaaki = 'Baaki';
+  static const tabBaaki = 'Pata karo';
   static const shayadYe = 'Shayad ye customer';
   static const haanJodo = 'Haan, jodo';
-  static const doosra = 'Doosra';
-  static const chuno = 'Chuno';
+  static const doosra = 'Doosra chuno';
+  static const chuno = 'Customer chuno';
+  static const unknownHelp = 'App ko pata nahi ye paisa kis customer ka hai. Naam aur UPI ID dekh kar '
+      '"Customer chuno" dabayein. RD ka paisa nahi hai (dukaan, ghar ka) to "RD ka nahi".';
+  static const payerUpi = 'UPI ID';
+  static const payerNote = 'Note';
+  static const movedToBaaki = 'Wapas "Pata karo" me aa gaya';
   static const jodneKeBaad = 'Jodne ke baad is bhejne wale ka har payment apne aap judega';
   static const checkKarein = 'Check karein';
   static const wapasLo = 'Wapas lo';
   static const wapasReason = 'Wapas lene ki wajah';
   static const forgetPayer = 'Is bhejne wale ko bhi bhool jao? (aage apne aap nahi judega)';
   static const linkReason = 'Account band hai — jodne ki wajah likhein';
-  static String dinBand(String day) => '$day ka hisaab band · statement se milan poora';
-  static const noUnknown = 'Sab pehchaan liye — kuch baaki nahi';
-  static const noMatched = 'Abhi koi juda payment nahi';
-  static const noNotRd = 'Koi "RD nahi" payment nahi';
+  static String dinBand(String day) => '$day ke saare online payment jud gaye ✓';
+  static const noUnknown = 'Sab jud gaye — kuch pata karna baaki nahi';
+  static const noMatched = 'Abhi koi payment nahi juda';
+  static const noNotRd = 'Koi "RD ka nahi" payment nahi';
   static const uploadTitle = 'Statement daalo';
   static const uploadHelp = 'HDFC ki PDF / Excel / CSV file chunein';
   static const uploading = 'Statement padh rahe hain...';
@@ -355,6 +383,7 @@ class S {
   static const searchAccount = 'Naam, mobile ya QR code';
   static const allDays = 'Sab din';
   static String utr(String last) => 'UTR ...$last';
+  static const noName = 'Naam nahi mila';
 
   // ---------------------------------------------------------------- message baaki (A7)
   static const messagesTitle = 'Message baaki';
@@ -411,15 +440,15 @@ class S {
   static const handoverBaaki = 'Cash handover confirm baaki';
   static const shikayatBaaki = 'Shikayat ka jawab baaki';
   static const alertsLabel = 'Alerts (7 din)';
-  static const syncBaakiPhones = 'Vasuli walon ke phone me sync baaki';
+  static const syncBaakiPhones = 'Collector ke phone me sync baaki';
   static const poReadyLabel = 'Post Office jama ke liye ready';
-  static const vasuliWaleCash = 'Vasuli wale · haath me cash';
+  static const vasuliWaleCash = 'Collector · haath me cash';
   static const sabDekho = 'Sab dekho';
   static String nPayment(int n) => '$n payment';
   static String nAccount(int n) => '$n account';
   static const sabKaamHoGaya = 'Aaj ka sab kaam ho gaya';
   static const settings = 'Settings';
-  static const users = 'Vasuli wale';
+  static const users = 'Collector';
   static const alerts = 'Alerts';
   static const complaints = 'Shikayat';
   static String expectedToday(String amount) => 'Aaj aana tha $amount';
@@ -435,6 +464,11 @@ class S {
   static const tabKam = 'Kam';
   static const tabLate = 'Late';
   static const tabClosing = '3 saal / maturity';
+  static const paidOut = 'Paisa nikal diya';
+  static const paidOutReason = 'Post Office se paisa nikal diya';
+  static String paidOutConfirm(String name) =>
+      '$name ka paisa Post Office se nikal ke de diya? Account Closed ho jayega aur har list se hat jayega '
+      '(pura hisaab data me safe rahega).';
   static const tabDone = 'Jama ✓';
   static String months(int n) => '$n mahina';
   static String defaultFee(String amount) => 'default fee $amount';
@@ -462,7 +496,7 @@ class S {
   static const last7 = '7 din';
   static const last30 = '30 din';
   static const thisMonth = 'Is mahina';
-  static const collectorsTitle = 'Vasuli wale';
+  static const collectorsTitle = 'Collector';
   static String collectorLine(String cash, int percent, int visited, int missed) =>
       'Liya $cash · $percent% · gaye $visited · chhoote $missed';
   static String inHand(String a) => 'Haath me $a';
@@ -472,6 +506,31 @@ class S {
   static const monthlyReport = 'Mahine ka hisaab';
   static const growthReport = 'Badhat (growth)';
   static const auditLog = 'Audit log';
+  static const khataReport = 'Khata (RD / SB)';
+  static const khataPending = 'Khulna baaki';
+  static const khataOpened = 'Khul gaye';
+  static String khataMissing(String what) => '$what khulna baaki';
+  static const pdf = 'PDF';
+  static const pdfShare = 'PDF banao / bhejo';
+  // PDF ke column
+  static const mobileShort = 'Mobile';
+  static const codeShort = 'Code';
+  static const lateMonths = 'Late mahine';
+  static const baakiHead = 'Baaki';
+  static const monthHead = 'Mahina';
+  static const expectedHead = 'Aana tha';
+  static const newAccountsHead = 'Naye account';
+  static const newCustomersHead = 'Naye customer';
+  static const runningHead = 'Chalu khate';
+  static const targetHead = 'Mahine ka target';
+  static const rdPoNo = 'RD PO no.';
+  static const khulnaBaaki = 'Khulna baaki';
+  static const passbooksHead = 'Passbook kiske paas';
+  static const poReadyPdf = 'Post Office Ready list';
+  static const aslaasHead = 'ASLAAS';
+  static const monthsHead = 'Mahine';
+  static const amountHead = 'Amount';
+  static const feeHead = 'Default fee';
   static String expectedVs(String got, String exp) => 'Aaya $got / aana tha $exp';
   static String lateStreak(int n) => '$n mahine late';
   static String growthLine(int acc, int cust, int running) => 'Naye account $acc · naye customer $cust · chalu $running';
@@ -484,7 +543,7 @@ class S {
   // QR / payer / khata link
   static const qrRegenerate = 'QR dobara banao';
   static const qrRegenerateWarn =
-      'Naya QR code banega. Purana chhapa / bheja hua QR is khate ko NAHI pehchanega (us par aaya paisa "Pehchaan baaki" me jayega). Pakka?';
+      'Naya QR code banega. Purana chhapa / bheja hua QR is khate ko NAHI pehchanega (us par aaya paisa Online me "Pata karo" me jayega). Pakka?';
   static const qrRegenerated = 'Naya QR ban gaya — customer ko naya QR bhejein';
   static const payerForget = 'Ye payer hatayein?';
   static const payerForgetHelp = 'Agli baar is payer ka paisa apne aap is customer me nahi judega.';
@@ -493,11 +552,11 @@ class S {
   static const newShareLinkWarn = 'Naya link banega aur purana link kaam karna band kar dega. Pakka?';
 
   // vasuli wale (admin)
-  static const addCollector = 'Naya vasuli wala';
+  static const addCollector = 'Naya collector';
   static const nameLabel = 'Naam';
   static const passwordLabel = 'Password (kam se kam 6)';
-  static const collectorHelp = 'Banate hi vasuli wala is mobile + password se login kar sakta hai.';
-  static const collectorAdded = 'Vasuli wala ban gaya — ab login kar sakta hai';
+  static const collectorHelp = 'Banate hi collector is mobile + password se login kar sakta hai.';
+  static const collectorAdded = 'Collector ban gaya — ab login kar sakta hai';
   static const userActive = 'Chalu';
   static const blocked = 'Block';
   static const blockUser = 'Block karo';
@@ -510,7 +569,7 @@ class S {
   static const passwordReset = 'Password badal diya — purane login band';
   static const phoneNeverSynced = 'Phone se abhi tak sync nahi hua';
   static String phonePending(int n) => n == 0 ? 'Sab sync' : 'Phone me $n entry sync baaki';
-  static const noUsers = 'Koi vasuli wala nahi — "Naya vasuli wala" dabayein';
+  static const noUsers = 'Koi collector nahi — "Naya collector" dabayein';
   static const customerPin = 'Customer login PIN';
   static const customerPinHint = '4 digit PIN (customer isi se login karega)';
   static const pinSaved = 'PIN set ho gaya';
@@ -522,9 +581,21 @@ class S {
   static const passwordSaved = 'Password save hai';
   static const passwordNotSaved = 'Password save nahi';
   static const changeLabel = 'Badlo';
+  static const notFilled = 'Khaali hai — bharein';
   static const removeLabel = 'Hatao';
   static const sundayChhodo = 'Sunday chhodo';
-  static const sundayHelp = 'Badalne par saare account ka hisaab dobara banega';
+  static const sundayHelp = 'On: Sunday ki kisht nahi lagegi. Off (abhi): har din kisht, Sunday bhi.';
+  static const sundayConfirm = 'Badalne par saare account ka hisaab dobara banega. Theek hai?';
+  static const upiIdHelp = 'Aapki apni UPI ID jo HDFC current account me paisa daalti hai (jaise naam@hdfcbank). '
+      'Ye har customer ke QR me jaati hai. Khaali ho to QR kaam nahi karega.';
+  static const payeeNameHelp = 'Aapka (agent ka) naam — customer ke UPI app me "kisko bhej rahe" me dikhega. '
+      'Customer ka naam nahi.';
+  static const statementPasswordHelp = 'HDFC statement file kholne ka password (aksar Customer ID). Save ho to har '
+      'baar nahi poochhega. Hatao = bhool jao, Badlo = naya likho.';
+  static const claimDaysHelp = 'Collector ne "Online diya" likha aur itne din me bank statement me nahi mila to alert.';
+  static const graceDaysHelp = 'Mahina khatam hone ke baad itne din me paisa poora ho jaye to account late nahi dikhega.';
+  static const timeAlertHelp = 'Collector ke phone ki ghadi galat ho (entry ka time galat) to Alerts me batayega. '
+      'Zaroorat nahi to band rakhein.';
   static const claimDays = 'Online dava alert (din)';
   static const graceDays = 'Late se pehle chhoot (din)';
   static const timeAlert = 'Phone ka time alert';
@@ -541,9 +612,10 @@ class S {
   static const tabResolved = 'Jawab diya';
   static const replyLabel = 'Jawab likhein';
   static const replyBtn = 'Jawab do';
+  static const replySend = 'Jawab WhatsApp/SMS se bhejo';
   static const noComplaints = 'Koi shikayat nahi';
 
-  // entry edit / delete (admin)
+  // entry edit / delete (admin; collector sirf apni entry ka amount)
   static const editEntry = 'Entry badlo';
   static const deleteEntry = 'Entry hatao';
   static const editReason = 'Kyun badal rahe hain';
@@ -552,4 +624,6 @@ class S {
   static const entryChanged = 'Entry badal di — "Edited" dikhega';
   static const entryDeleted = 'Entry hata di';
   static const syncFirst = 'Pehle sync hone dein, phir badlein';
+  static const collectorEditHelp = 'Sirf amount badal sakte hain. Admin ko is din ka cash dene ke baad nahi badlega. '
+      'Admin ko pata chalega ki entry badli.';
 }

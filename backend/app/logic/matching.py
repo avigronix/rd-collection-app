@@ -14,7 +14,7 @@ from datetime import date, timedelta
 from difflib import SequenceMatcher
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app import crud
@@ -34,6 +34,18 @@ UTR_NAMESPACE = uuid.UUID("6f1c3c2e-6a51-4f3e-9d5b-0b8a7d1e2c11")  # same UTR =>
 def clean_name(name: str | None) -> str:
     words = re.sub(r"[^A-Z ]", " ", (name or "").upper()).split()
     return " ".join(w for w in words if w not in ("MR", "MRS", "MS", "SHRI", "SMT"))
+
+
+def same_payer(model, name: str, bank: str | None, vpa: str | None) -> list:
+    """Bhejne wale ki pehchaan (naam + bank + UPI). Naam bina space ke milao: PDF me "SAKLAINRAJA",
+    Excel me "SAKLAIN RAJA" aata hai — dono ek hi aadmi."""
+    return [func.replace(model.payer_name, " ", "") == name.replace(" ", ""), model.payer_bank == bank,
+            model.payer_vpa_masked == vpa]
+
+
+def find_payer(db: Session, name: str, bank: str | None, vpa: str | None, active_only: bool) -> Payer | None:
+    found = crud.list_all(db, Payer, where=same_payer(Payer, name, bank, vpa), only_active=active_only, limit=1)
+    return found[0] if found else None
 
 
 def name_score(a: str | None, b: str | None) -> float:
@@ -108,7 +120,7 @@ def link_txn(db: Session, admin: User, txn: BankTxn, account: RdAccount, *, save
                                       "suggested_account_id": account.id}, commit=False)
     if save_payer and txn.payer_name and txn.payer_bank and txn.payer_vpa_masked:
         key = {"payer_name": txn.payer_name, "payer_bank": txn.payer_bank, "payer_vpa_masked": txn.payer_vpa_masked}
-        payer = crud.get_by(db, Payer, **key)
+        payer = find_payer(db, txn.payer_name, txn.payer_bank, txn.payer_vpa_masked, active_only=False)
         if payer is None:
             crud.create(db, Payer, {**key, "customer_id": account.customer_id}, commit=False)
         elif payer.customer_id != account.customer_id or not payer.active:
@@ -137,9 +149,8 @@ def match_credit(db: Session, admin: User, credit: Credit, statement_id: int | N
     }, commit=False)
 
     if credit.payer_name:  # same date + same payer + same amount, different UTR => check karein
-        twins = crud.list_all(db, BankTxn, filters={
-            "txn_date": credit.txn_date, "amount": credit.amount, "payer_name": credit.payer_name,
-            "payer_bank": credit.payer_bank, "payer_vpa_masked": credit.payer_vpa_masked})
+        twins = crud.list_all(db, BankTxn, filters={"txn_date": credit.txn_date, "amount": credit.amount},
+                              where=same_payer(BankTxn, credit.payer_name, credit.payer_bank, credit.payer_vpa_masked))
         if len(twins) > 1:
             for t in twins:
                 crud.update(db, BankTxn, t.id, {"possible_duplicate": True}, commit=False)
@@ -166,8 +177,7 @@ def match_credit(db: Session, admin: User, credit: Credit, statement_id: int | N
 
     # 3. known payer
     if credit.payer_name and credit.payer_bank and credit.payer_vpa_masked:
-        payer = crud.get_by(db, Payer, payer_name=credit.payer_name, payer_bank=credit.payer_bank,
-                            payer_vpa_masked=credit.payer_vpa_masked, active=True)
+        payer = find_payer(db, credit.payer_name, credit.payer_bank, credit.payer_vpa_masked, active_only=True)
         if payer:
             account = best_account(db, payer.customer_id)
             if account is None:
@@ -184,14 +194,14 @@ def match_credit(db: Session, admin: User, credit: Credit, statement_id: int | N
             return unknown(f"Is amount ke {len(claim_keys)} dave hain — sahi customer chunein",
                            c.customer_id, account.id if account else None)
         if account and account.status not in BAND:
-            return try_link(account, "Vasuli wale ke 'Online diya' se", save_payer=True)
+            return try_link(account, "Collector ke 'Online diya' se", save_payer=True)
 
     # 5. pehchaan baaki + naam se sujhav
     customer, score = suggest_by_name(db, credit.payer_name)
     if customer:
         account = best_account(db, customer.id)
         return unknown(f"Naam milta hai ({int(score * 100)}%)", customer.id, account.id if account else None)
-    return unknown("Pehchaan baaki")
+    return unknown("Customer nahi mila")
 
 
 def mark_missing_claims(db: Session, upto: date, days: int) -> int:
@@ -201,6 +211,14 @@ def mark_missing_claims(db: Session, upto: date, days: int) -> int:
     for v in late:
         crud.update(db, Visit, v.id, {"claim_status": "not_found"}, commit=False)
     return len(late)
+
+
+def bank_summary(db: Session, on: date | None) -> dict:
+    """status => (ginti, ₹ jod). on = sirf us din ke credit."""
+    query = select(BankTxn.status, func.count(), func.coalesce(func.sum(BankTxn.amount), 0)).group_by(BankTxn.status)
+    if on:
+        query = query.where(BankTxn.txn_date == on)
+    return {status: (n, total) for status, n, total in db.execute(query).all()}
 
 
 def bank_days(db: Session, page: int, size: int) -> dict:

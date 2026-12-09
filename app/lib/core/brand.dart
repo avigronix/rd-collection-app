@@ -5,8 +5,8 @@ import 'ui.dart';
 class Brand {
   Brand._();
 
-  static const appName = 'RD Collection';
-  static const companyName = 'RD Collection'; // receipt / QR card par
+  static const appName = 'Patel RD Saathi';
+  static const companyName = 'Patel Online Center'; // receipt / QR card par
   static const developerCredit = 'Avigronix Technologies';
 
   // Rang (docs/UI_NOTES.md ke design tokens)
@@ -26,7 +26,7 @@ class Brand {
   static const serverUrl = 'https://rd.avigronix.com';
 
   // Raseed / message
-  static const receiptHeader = 'RD Collection';
+  static const receiptHeader = 'Patel Online Center';
   static const receiptFooter = 'Dhanyavaad. Har entry app me dekhein.';
   static const messagePrefix = '';
 

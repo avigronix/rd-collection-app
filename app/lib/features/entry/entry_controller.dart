@@ -136,6 +136,21 @@ class EntryController extends GetxController {
     changed();
   }
 
+  /// "1 tarikh se aaj tak": dikh rahe mahine ke saare chalne wale din (khulne ke baad, aaj tak) chuno.
+  void pickUpToToday() {
+    final m = datesMonth.value, today = Fmt.todayIndia();
+    final from = DateTime.parse(account.value!.duesFrom);
+    for (var d = DateTime(m.year, m.month, 1); d.month == m.month && !d.isAfter(today); d = DateTime(d.year, d.month, d.day + 1)) {
+      if (!d.isBefore(from)) dates.add(d);
+    }
+    changed();
+  }
+
+  void clearDates() {
+    dates.clear();
+    changed();
+  }
+
   void moveDatesMonth(int delta) =>
       datesMonth.value = DateTime(datesMonth.value.year, datesMonth.value.month + delta);
 

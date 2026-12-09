@@ -5,19 +5,40 @@ Client jo jawab de, wo yahan likh dein — phir code usi hisaab se badal denge.
 
 | # | Screen | Sawaal | Abhi app kya karti hai (default) | Client ka jawab |
 | --- | --- | --- | --- | --- |
-| 1 | Vasuli wala → Aaj | "Aaj" list me kaun customer dikhein? | Us vasuli wale ke saare customer jinka koi chalu account hai. Jinka baaki hai wo upar, jo aaj ho gaye ya jinka baaki 0 hai wo neeche ("Poora" chip). Band account wale nahi dikhte. | |
-| 2 | Vasuli wala → Nahi diya | "Nahi diya" par wajah (note) likhna zaroori ho? | Zaroori nahi (khaali bhi save ho jata hai). | |
-| 3 | Vasuli wala → Online (QR) diya | Customer ne online diya bataya to amount likhna zaroori? | Haan, amount zaroori hai (statement milan isi se hota hai). | |
-| 4 | Vasuli wala → Hisaab | "Admin ko cash diya" me amount pehle se kya bhara ho? | Poora haath ka cash pehle se bhara hota hai; vasuli wala badal sakta hai. | |
-| 5 | Admin → Online | Upar ki summary me ginti dikhe ya ₹ rakam (design me ₹ hai)? | Ginti dikhti hai: "Mil gaye 12 · Pehchaan baaki 3 · RD nahi 2". ₹ rakam chahiye to backend me ek chhota total jodna padega. | |
-| 6 | Admin → Message | Message "bhej diya" kab maana jaye? | WhatsApp/SMS khul gaya to "bhej diya" maan lete hain (app pakka nahi jaan sakti ki user ne Send dabaya). Galti se khula to message dobara nahi dikhega. | |
-| 7 | Admin → Post Office | "Ready" list kis mahine ki ho? | Pichhle mahine ki kisht (Dec me Nov ki), jaise root niyam: mahina X ki kisht X+1 me jama. Default fee server ke hisaab se, form me badal sakte hain. | |
-| 8 | Admin → Report | Design me "Passbook" aur "SB khulwana" shortcut hain — inme kya dikhe? | Abhi ye do shortcut nahi banaye. Baaki, Mahine ka, Growth, Audit report bane hain. | |
-| 9 | Admin → Report | Report ki CSV/Excel download chahiye? | Abhi sirf Post Office (Agent Portal) list ki CSV hai. Baaki report screen par dikhti hain. | |
-| 10 | Vasuli wala → Aaj | Design me har customer ke saath "+ Entry" button hai. | Customer par tap karo → sheet khulti hai: Cash / Online diya / Nahi diya. (Ek tap zyada, par galti se entry nahi hoti.) Seedha button chahiye to bata dein. | |
-| 11 | Admin → Account → entry tap | Entry badalne me sirf amount badle ya date/mode bhi? | Abhi sirf amount (wajah ke saath, audit me jata hai). Date/mode galat ho to entry hatao + nayi entry karo. | |
-| 12 | Customer app | Customer login PIN admin set karta hai. Customer khud PIN badal sake? | Abhi nahi — sirf admin set/reset karta hai (Customer detail → "Customer login PIN"). | |
-| 13 | Admin → Shikayat | Shikayat ka jawab customer tak kaise pahunche? | Jawab app me customer ki shikayat list me dikhta hai. WhatsApp/SMS se nahi jata. | |
-| 14 | App ki branding | Support ka phone / WhatsApp number kya ho? Asli server ka pata (domain) kya hoga? App ka naam "RD Collection" hi rahe? | Abhi nakli number `9000000000` aur server `https://rd.example.in` hai (`app/lib/core/brand.dart`). Logo bhi abhi sample hai (`app/assets/brand/`). | |
+| 1 | Collector → Aaj | "Aaj" list me kaun customer dikhein? | Us collector ke saare customer jinka koi chalu account hai. Jinka baaki hai wo upar, jo aaj ho gaye ya jinka baaki 0 hai wo neeche ("Poora" chip). Band account wale nahi dikhte. | |
+| 2 | Collector → Nahi diya | "Nahi diya" par wajah (note) likhna zaroori ho? | Zaroori nahi (khaali bhi save ho jata hai). | |
+| 3 | Collector → Online (QR) diya | Customer ne online diya bataya to amount likhna zaroori? | Haan, amount zaroori hai (statement milan isi se hota hai). | |
+| 18 | RD account (Vinay) | Ye naya khata hai na? | Is khate me "kisht pehle jama" = 1 bhara tha, isliye Dec ki entry ruk rahi thi. Naya khata hai to account badlein → "Purana khata hai?" band karein → Save. | |
 
-| 15 | Vasuli wala → login | Phone approval rakhna hai? | **Tay ho gaya (08-12-2026):** approval nahi. Vasuli wala banate hi login; rokna ho to admin Block kare. | Faisla ho gaya |
+## Client ke jawab (09-12-2026) — ho gaya
+
+- DOB: ab customer me save hoti hai (Aadhaar scan se bharti hai ya khud chunein).
+- Gaon: app se hata diya. Customer list me ab mobile ke saath Pata dikhta hai.
+- Pata: bada text box (kai line).
+- Online aaya: upar har tab ki ginti aur ₹ rakam dono dikhti hai.
+- QR ka note: har QR me account ka code (jaise 641193R1) note me pehle se bhara rehta hai; statement aane par isi note se paisa us RD account me apne aap judta hai, chahe kisi ne bhi bheja ho.
+- HDFC Excel (XLS) statement: asli sample se check kiya — saare credit aur naam sahi padhe gaye.
+
+## Client ke jawab (09-12-2026, doosra round) — ho gaya
+
+- Maturity: default 5 saal. Jo 3 saal me nikalna chahe, use "3 saal / maturity" list se band karein.
+- Naya button **"Paisa nikal diya"** (Post Office → 3 saal / maturity): account Closed ho jata hai aur har list se hat jata hai. Hisaab data me safe rehta hai.
+- "Admin ko cash diya": cash pehle se bhara rehta hai. Admin ke confirm karne ke baad collector us din tak ki entry nahi badal sakta.
+- Entry badlo:
+  - Admin amount, date aur Cash/Online sab badal sakta hai (wajah zaroori, "Edited" dikhta hai, audit me jata hai).
+  - Collector sirf apni cash entry ka amount badal sakta hai, aur sirf tab tak jab tak us din ka cash admin ne confirm nahi kiya. Badalte hi admin ke Alerts me "Collector ne entry badli" aata hai.
+- Aaj list aur Customer list me har customer ke saath seedha **"+ Entry"** button.
+- App me "Vasuli wala" ki jagah ab **"Collector"**.
+- Message "bhej diya": WhatsApp/SMS khulte hi bhej diya maana jata hai (jaisa tha).
+- Post Office Ready list: pichhle mahine ki kisht (December me November ki), jaisa tha.
+- Report me naya **"Khata (RD / SB)"**: do list hain, "Khulna baaki" (RD ka PO no. nahi ya SB nahi khula) aur "Khul gaye".
+- Report ki **PDF**: Baaki wale, Mahine ka hisaab, Growth, Khata aur Post Office Ready list.
+  - Note: PDF me Hindi (Devanagari) akshar nahi chhapte. Naam English me likhe hon to theek hai.
+- Customer khud **"PIN badlo"** kar sakta hai (purana PIN chahiye). Admin bhi badal sakta hai.
+- Shikayat ka jawab dete hi WhatsApp/SMS khulta hai, taaki jawab customer ke phone par bhi jaye. "Jawab diya" tab me dobara bhejne ka button hai.
+- App ka naam **"Patel RD Saathi"** (Patel Online Center). Naya logo app ne khud banaya hai, kisi design ka copy nahi: "P" ke andar sone ka sikka aur badhte bar.
+
+## Client ko khud karna hai (Settings)
+
+- **Owner UPI ID** bharein (HDFC current account wali, jaise naam@hdfcbank). Khaali ho to customer ka QR kaam nahi karega.
+- **Payee naam** = aapka (agent ka) naam — customer ka nahi.

@@ -12,12 +12,43 @@ import 'report_list_controller.dart';
 class ReportListView extends GetView<ReportListController> {
   const ReportListView({super.key});
 
-  static const _titles = {'baaki': S.baakiWale, 'monthly': S.monthlyReport, 'growth': S.growthReport, 'audit': S.auditLog};
+  static const _titles = {
+    'baaki': S.baakiWale,
+    'monthly': S.monthlyReport,
+    'growth': S.growthReport,
+    'khata': S.khataReport,
+    'audit': S.auditLog,
+  };
+
+  String get _title => _titles[controller.kind] ?? S.reportTitle;
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text(_titles[controller.kind] ?? S.reportTitle)),
-        body: PagerList(pager: controller.list, empty: S.nothingHere, itemBuilder: (c, r) => Card(child: _row(r))),
+        appBar: AppBar(title: Text(_title), actions: [
+          if (controller.hasPdf)
+            Obx(() => TextButton.icon(
+                  key: const ValueKey('report-pdf'),
+                  onPressed: controller.busy.value ? null : () => controller.sharePdf(_title),
+                  icon: const Icon(Icons.picture_as_pdf_outlined),
+                  label: const Text(S.pdf),
+                )),
+        ]),
+        body: PagerList(
+          pager: controller.list,
+          empty: S.nothingHere,
+          header: controller.kind == 'khata'
+              ? Obx(() => SegmentedButton<String>(
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(value: 'pending', label: Text(S.khataPending)),
+                      ButtonSegment(value: 'opened', label: Text(S.khataOpened)),
+                    ],
+                    selected: {controller.state.value},
+                    onSelectionChanged: (s) => controller.setState(s.first),
+                  ))
+              : null,
+          itemBuilder: (c, r) => Card(child: _row(r)),
+        ),
       );
 
   Widget _month(Object? m) => Text(Fmt.monthLabel(DateTime.parse('$m-01')), style: const TextStyle(fontWeight: FontWeight.w700));
@@ -42,6 +73,18 @@ class ReportListView extends GetView<ReportListController> {
             title: _month(r['month']),
             subtitle: Text(S.growthLine(r['new_accounts'] as int, r['new_customers'] as int, r['running_accounts'] as int)),
             trailing: Text(Fmt.rupees(r['monthly_target'].toString()), style: const TextStyle(fontWeight: FontWeight.w700)),
+          ),
+        'khata' => ListTile(
+            title: Text('${r['customer_name']} · ${r['qr_code']}'),
+            subtitle: Text([
+              r['mobile'],
+              if (r['po_account_no'] != null) 'RD ${r['po_account_no']}',
+              if (r['sb_account_no'] != null) 'SB ${r['sb_account_no']}',
+            ].join(' · ')),
+            trailing: (r['missing'] as List).isEmpty
+                ? const StatusChip.success(S.khataOpened)
+                : StatusChip.danger(S.khataMissing((r['missing'] as List).join(' + '))),
+            onTap: () => controller.openCustomer(r['customer_id'] as int),
           ),
         _ => ListTile(
             title: Row(children: [

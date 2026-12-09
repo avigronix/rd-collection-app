@@ -58,12 +58,24 @@ class PostOfficeView extends GetView<PostOfficeController> {
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    OutlinedButton.icon(
-                      key: const ValueKey('po-csv'),
-                      onPressed: controller.busy.value ? null : controller.shareCsv,
-                      icon: const Icon(Icons.table_view_outlined),
-                      label: const Text(S.agentPortal),
-                    ),
+                    Row(children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          key: const ValueKey('po-csv'),
+                          onPressed: controller.busy.value ? null : controller.shareCsv,
+                          icon: const Icon(Icons.table_view_outlined),
+                          label: const Text(S.agentPortal),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      OutlinedButton.icon(
+                        key: const ValueKey('po-pdf'),
+                        style: OutlinedButton.styleFrom(minimumSize: const Size(0, 52)),
+                        onPressed: controller.busy.value ? null : controller.sharePdf,
+                        icon: const Icon(Icons.picture_as_pdf_outlined),
+                        label: const Text(S.pdf),
+                      ),
+                    ]),
                     const SizedBox(height: 8),
                     FilledButton(
                       key: const ValueKey('po-deposit'),
@@ -157,11 +169,25 @@ class PostOfficeView extends GetView<PostOfficeController> {
       case 'closing':
         return ListTile(
           title: Text(title),
-          subtitle: Text('${r['reason']} · ${r['installments_done']}'),
-          trailing: TextButton(
-            onPressed: () => controller.makeMessage(r, 'maturity'),
-            child: const Text(S.makeMaturityMsg),
-          ),
+          subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('${r['reason']} · ${r['installments_done']}'),
+            Wrap(spacing: 8, children: [
+              TextButton(
+                onPressed: () => controller.makeMessage(r, 'maturity'),
+                child: const Text(S.makeMaturityMsg),
+              ),
+              TextButton.icon(
+                key: ValueKey('paid-out-${r['rd_account_id']}'),
+                icon: const Icon(Icons.check_circle_outline),
+                label: const Text(S.paidOut),
+                onPressed: () async {
+                  if (await confirmDialog(context, S.paidOutConfirm('${r['customer_name'] ?? ''}'))) {
+                    await controller.closeAccount(r);
+                  }
+                },
+              ),
+            ]),
+          ]),
         );
       default: // done
         return ListTile(

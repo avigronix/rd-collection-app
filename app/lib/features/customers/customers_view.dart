@@ -6,6 +6,7 @@ import '../../core/theme.dart';
 import '../../core/ui.dart';
 import '../../widgets/avatar.dart';
 import '../../widgets/paginated_list.dart';
+import '../../widgets/pick_account.dart';
 import '../../widgets/search_field.dart';
 import '../../widgets/states.dart';
 import '../../widgets/sync_badge.dart';
@@ -66,16 +67,26 @@ class CustomersView extends GetView<CustomersController> {
       hasMore: controller.hasMore.value,
       onLoadMore: () => controller.load(more: true),
       onRefresh: controller.refreshFromServer,
-      itemBuilder: (_, i) => _CustomerTile(row: rows[i], onTap: () => controller.open(rows[i].customer)),
+      itemBuilder: (c, i) => _CustomerTile(
+        row: rows[i],
+        onTap: () => controller.open(rows[i].customer),
+        onEntry: () async {
+          final list = await controller.entryAccounts(rows[i].customer);
+          if (!c.mounted) return;
+          final a = await pickAccount(c, list);
+          if (a != null) await controller.newEntry(a);
+        },
+      ),
     );
   }
 }
 
 class _CustomerTile extends StatelessWidget {
-  const _CustomerTile({required this.row, required this.onTap});
+  const _CustomerTile({required this.row, required this.onTap, required this.onEntry});
 
   final CustomerRow row;
   final VoidCallback onTap;
+  final VoidCallback onEntry;
 
   @override
   Widget build(BuildContext context) {
@@ -93,7 +104,7 @@ class _CustomerTile extends StatelessWidget {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(c.name, style: Theme.of(context).textTheme.titleMedium, maxLines: 1, overflow: TextOverflow.ellipsis),
                 const SizedBox(height: 2),
-                Text([c.mobileText, if (c.village != null && c.village!.isNotEmpty) c.village].join(' · '),
+                Text(c.shortLine,
                     style: const TextStyle(color: AppColors.muted), maxLines: 1, overflow: TextOverflow.ellipsis),
               ]),
             ),
@@ -104,6 +115,10 @@ class _CustomerTile extends StatelessWidget {
                 const SizedBox(height: 4),
                 Text(S.baaki(Fmt.rupees(Fmt.paiseToText(row.baakiPaise))),
                     style: const TextStyle(color: AppColors.dangerText, fontWeight: FontWeight.w600, fontSize: 13)),
+              ],
+              if (row.accounts > 0) ...[
+                const SizedBox(height: 6),
+                EntryButton(onPressed: onEntry),
               ],
             ]),
           ]),

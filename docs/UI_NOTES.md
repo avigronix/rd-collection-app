@@ -36,9 +36,9 @@ Live design canvas: https://claude.ai/artifact/5XCu5XZ5Vu8F5PVvYdP2EQ
 **Admin** (bottom nav: Home, Customer, Online, Message, Report) — see images 01–08:
 1. Dashboard — hero (aaj ki vasooli, is mahine), cash/online tiles, quick actions, aaj ka kaam, vasuli wale cash, **SyncBadge on top**, alerts icon.
 2. Customer — search, card, RD accounts with progress, passbook/SB, payers, QR card button.
-3. RD Account — month calendar, Jama/Yog/Shesh, entries with Edited.
+3. RD Account — month calendar, Jama/Total/Baaki (purane khate ke pehle se jama mahine me "Is mahine ki kisht pehle se jama"), entries with Edited.
 4. Nayi Entry — amount, cash/online, collected by, received date, period (aaj / date chuno / poora mahina / month), preview line ("₹600 = aaj ₹500 + 3 Dec ka ₹100"), Save.
-5. Online aaya — upload statement (password prompt if needed), split bar, tabs Baaki/Juda/RD nahi, suggestion card.
+5. Online aaya — upload statement (password prompt if needed), split bar, tabs Pata karo/Jud gaye/RD ka nahi (client feedback 09-12-2026), suggestion card; card par naam, UPI ID, note.
 6. Message baaki — preview bubble, WhatsApp/SMS, Chhodo.
 7. Post Office — ready / kam / jama, Agent Portal list, deposit.
 8. Report — charts, collector handover, shortcuts.

@@ -208,6 +208,10 @@ class EntryView extends GetView<EntryController> {
               onSelectionChanged: (v) => controller.setPeriod(v.first),
             ),
           ),
+          if (p == 'auto') ...[
+            const SizedBox(height: 10),
+            const Text(S.periodAutoHelp, style: TextStyle(fontSize: 13)),
+          ],
           if (p == 'dates') ...[const SizedBox(height: 12), _datePicker()],
           if (p == 'month') ...[const SizedBox(height: 12), _monthPicker()],
           const SizedBox(height: 10),
@@ -225,7 +229,8 @@ class EntryView extends GetView<EntryController> {
     final today = Fmt.todayIndia();
     final limit = DateTime(today.year, today.month + 2, 0);
     final last = DateTime(m.year, m.month + 1, 0).day;
-    return Column(children: [
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Text(S.datesHelp, style: TextStyle(fontSize: 13)),
       Row(children: [
         IconButton(onPressed: () => controller.moveDatesMonth(-1), icon: const Icon(Icons.chevron_left)),
         Expanded(child: Center(child: Text(Fmt.monthLabel(m), style: const TextStyle(fontWeight: FontWeight.w700)))),
@@ -260,6 +265,17 @@ class EntryView extends GetView<EntryController> {
             }),
         ],
       ),
+      const SizedBox(height: 8),
+      Text(S.datesPicked(controller.dates.length), style: const TextStyle(fontWeight: FontWeight.w700)),
+      Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        TextButton.icon(
+          key: const ValueKey('dates-up-to-today'),
+          onPressed: controller.pickUpToToday,
+          icon: const Icon(Icons.done_all),
+          label: const Text(S.datesUpToToday),
+        ),
+        if (controller.dates.isNotEmpty) TextButton(onPressed: controller.clearDates, child: const Text(S.datesClear)),
+      ]),
     ]);
   }
 
@@ -327,7 +343,8 @@ class EntryView extends GetView<EntryController> {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          if (controller.error.value.isNotEmpty)
+          // wahi galti upar hisaab ke dabbe me dikh rahi ho to neeche dobara nahi
+          if (controller.error.value.isNotEmpty && controller.error.value != controller.previewError.value)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: Text(controller.error.value,

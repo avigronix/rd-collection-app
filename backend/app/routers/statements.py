@@ -4,6 +4,7 @@ Upload -> credits padho -> har credit ka milan (logic/matching.py) -> summary.
 Tabs: Pehchaan baaki (unknown) / Jude hue (matched) / RD nahi (not_rd).
 """
 import uuid
+from datetime import date
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from sqlalchemy.orm import Session
@@ -16,12 +17,12 @@ from app.logic.allocation import BAND, reallocate_account
 from app.logic.hdfc_parser import credit_details, parse
 from app.logic.statement_reader import MAX_BYTES, PASSWORD_REQUIRED, StatementError, open_statement
 from app.models import BankTxn, Customer, Payer, Payment, RdAccount, Statement, User, Visit
-from app.schemas import (BankDayOut, BankTxnOut, LinkIn, OkOut, Page, PageParams, PayerOut, StatementOut, UndoIn,
+from app.schemas import (BankDayOut, BankSummaryOut, BankTxnOut, LinkIn, OkOut, Page, PageParams, PayerOut, StatementOut, UndoIn,
                          UploadOut)
 
 router = APIRouter(prefix="/api", tags=["bank statement"])
 admin_only = require_role("admin")
-TABS = {"unknown": "Pehchaan baaki", "matched": "Jude hue", "not_rd": "RD nahi"}
+TABS = {"unknown": "Pata karo", "matched": "Jud gaye", "not_rd": "RD ka nahi"}
 
 
 def bad(code: str, message: str):
@@ -86,7 +87,7 @@ def upload_statement(
         "already_count": counts["already"], "matched_count": counts["matched"],
         "unknown_count": counts["unknown"], "duplicate_count": duplicates, "claims_not_found": not_found,
         "warnings": parsed.warnings,
-        "message": f"{new} naye credit: {counts['matched']} jud gaye, {counts['unknown']} pehchaan baaki"
+        "message": f"{new} naye credit: {counts['matched']} jud gaye, {counts['unknown']} ka customer pata karna hai"
                    + (f", {counts['already']} pehle se the" if counts["already"] else ""),
     }
 
@@ -124,6 +125,14 @@ def list_bank_txns(
                           page=p.page, page_size=p.page_size)
     page["items"] = txns_out(db, page["items"])
     return page
+
+
+@router.get("/bank-txns/summary", response_model=BankSummaryOut)
+def bank_summary(txn_date: str | None = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$"),
+                 admin: User = Depends(admin_only), db: Session = Depends(get_db)):
+    """Teeno tab ki ginti aur ₹ rakam ek saath (txn_date = sirf us din ke)."""
+    got = matching.bank_summary(db, date.fromisoformat(txn_date) if txn_date else None)
+    return {tab: {"count": got.get(tab, (0, 0))[0], "amount": got.get(tab, (0, 0))[1]} for tab in TABS}
 
 
 @router.get("/bank-txns/days", response_model=Page[BankDayOut])
@@ -183,8 +192,7 @@ def undo(txn_id: int, body: UndoIn, admin: User = Depends(admin_only), db: Sessi
                        old_values=crud.audit_values({"amount": payment.amount, "bank_utr": txn.utr}),
                        reason=body.reason)
     if body.forget_payer and txn.payer_name:
-        payer = crud.get_by(db, Payer, payer_name=txn.payer_name, payer_bank=txn.payer_bank,
-                            payer_vpa_masked=txn.payer_vpa_masked)
+        payer = matching.find_payer(db, txn.payer_name, txn.payer_bank, txn.payer_vpa_masked, active_only=False)
         if payer:
             crud.update(db, Payer, payer.id, {"active": False}, commit=False)
     for claim in crud.list_all(db, Visit, filters={"bank_txn_id": txn.id}):

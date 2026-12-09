@@ -7,7 +7,7 @@
 		<key>CFBundleDevelopmentRegion</key>
 		<string>$(DEVELOPMENT_LANGUAGE)</string>
 		<key>CFBundleDisplayName</key>
-		<string>RD Collection</string>
+		<string>Patel RD Saathi</string>
 		<key>NSCameraUsageDescription</key>
 		<string>Aadhaar card ki photo se naam aur number bharne ke liye (photo save nahi hoti)</string>
 		<key>NSPhotoLibraryUsageDescription</key>
@@ -88,12 +88,12 @@
 		<key>UIStatusBarHidden</key>
 		<false/>
 		<key>BGTaskSchedulerPermittedIdentifiers</key>
-	<array>
-		<string>com.avigronix.rdCollection.sync</string>
-	</array>
-	<key>UIBackgroundModes</key>
-	<array>
-		<string>fetch</string>
-	</array>
-</dict>
+		<array>
+			<string>com.avigronix.rdCollection.sync</string>
+		</array>
+		<key>UIBackgroundModes</key>
+		<array>
+			<string>fetch</string>
+		</array>
+	</dict>
 </plist>

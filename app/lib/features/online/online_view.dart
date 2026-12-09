@@ -65,12 +65,15 @@ class OnlineView extends GetView<OnlineController> {
   Widget _header() {
     final n = controller.counts;
     final total = n.values.fold(0, (a, b) => a + b);
+    final rupees = controller.amounts.values.fold(0, (a, b) => a + (Fmt.toPaise(b) ?? 0));
+    String amt(String tab) => Fmt.rupees(controller.amounts[tab] ?? '0');
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Card(
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('${S.bankMeAaya} · $total', style: const TextStyle(color: AppColors.muted)),
+            Text('${S.bankMeAaya} · $total · ${Fmt.rupees(Fmt.paiseToText(rupees))}',
+                style: const TextStyle(color: AppColors.muted)),
             const SizedBox(height: 10),
             ClipRRect(
               borderRadius: BorderRadius.circular(6),
@@ -85,9 +88,9 @@ class OnlineView extends GetView<OnlineController> {
             ),
             const SizedBox(height: 10),
             Row(children: [
-              _Count(S.juda, n['matched'] ?? 0, Brand.primary),
-              _Count(S.pehchaanBaaki, n['unknown'] ?? 0, AppColors.cash),
-              _Count(S.rdNahi, n['not_rd'] ?? 0, AppColors.muted),
+              _Count(S.juda, n['matched'] ?? 0, amt('matched'), Brand.primary),
+              _Count(S.pehchaanBaaki, n['unknown'] ?? 0, amt('unknown'), AppColors.cash),
+              _Count(S.rdNahi, n['not_rd'] ?? 0, amt('not_rd'), AppColors.muted),
             ]),
           ]),
         ),
@@ -118,6 +121,15 @@ class OnlineView extends GetView<OnlineController> {
         selected: {controller.tab.value},
         onSelectionChanged: (s) => controller.setTab(s.first),
       ),
+      if (controller.tab.value == 'unknown' && controller.items.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: Container(
+            padding: const EdgeInsets.all(12),
+            decoration: AppDecor.tint(AppColors.amber),
+            child: const Text(S.unknownHelp, style: TextStyle(color: AppColors.cashChipText)),
+          ),
+        ),
       for (final d in controller.days.where((d) => d['din_band'] == true).take(1))
         Padding(
           padding: const EdgeInsets.only(top: 10),
@@ -198,10 +210,11 @@ class OnlineView extends GetView<OnlineController> {
 }
 
 class _Count extends StatelessWidget {
-  const _Count(this.label, this.n, this.color);
+  const _Count(this.label, this.n, this.amount, this.color);
 
   final String label;
   final int n;
+  final String amount; // ₹ jod
   final Color color;
 
   @override
@@ -209,6 +222,7 @@ class _Count extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(label, style: TextStyle(color: color, fontWeight: FontWeight.w600)),
           Text('$n', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+          Text(amount, style: const TextStyle(color: AppColors.muted, fontWeight: FontWeight.w600)),
         ]),
       );
 }
@@ -248,17 +262,19 @@ class _TxnCard extends GetView<OnlineController> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(children: [
             Expanded(
-              child: Text((t['payer_name'] ?? '—').toString(),
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700), maxLines: 1, overflow: TextOverflow.ellipsis),
+              child: Text((t['payer_name'] ?? S.noName).toString(),
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700), maxLines: 2, overflow: TextOverflow.ellipsis),
             ),
             Text(Fmt.rupees(t['amount'].toString()), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
           ]),
           const SizedBox(height: 2),
           Text([
-            if (t['payer_bank'] != null) t['payer_bank'],
             Fmt.shortDate(t['txn_date'].toString()),
+            if (t['payer_bank'] != null) t['payer_bank'],
             S.utr(utr.length > 4 ? utr.substring(utr.length - 4) : utr),
           ].join(' · '), style: const TextStyle(color: AppColors.muted)),
+          if (t['payer_vpa_masked'] != null) _line(S.payerUpi, t['payer_vpa_masked'].toString()),
+          if (_usefulNote(t['note'])) _line(S.payerNote, t['note'].toString()),
           if (t['possible_duplicate'] == true || (t['match_note'] ?? '').toString().isNotEmpty) ...[
             const SizedBox(height: 6),
             Wrap(spacing: 6, runSpacing: 6, children: [
@@ -334,6 +350,17 @@ class _TxnCard extends GetView<OnlineController> {
         ]),
       ),
     );
+  }
+
+  static Widget _line(String label, String value) => Padding(
+        padding: const EdgeInsets.only(top: 2),
+        child: Text('$label: $value', style: const TextStyle(color: AppColors.muted, fontSize: 13)),
+      );
+
+  /// Bank ka apna note ("PAYMENTFROMPHONE", "UPI") kaam ka nahi; customer ka likha note dikhao.
+  static bool _usefulNote(Object? note) {
+    final n = (note ?? '').toString().replaceAll(' ', '').toUpperCase();
+    return n.isNotEmpty && !n.startsWith('PAYMENTFROM') && n != 'UPI' && n != 'PAYMENT';
   }
 
   static String _initials(String name) {

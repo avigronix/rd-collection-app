@@ -38,3 +38,14 @@ class ServerPager {
     }
   }
 }
+
+/// PDF / share ke liye poori list: page 1, 2, 3... jab tak has_next (max 100 page).
+Future<List<Map<String, dynamic>>> allPages(Future<Map<String, dynamic>> Function(int page) fetch) async {
+  final out = <Map<String, dynamic>>[];
+  for (var page = 1; page <= 100; page++) {
+    final r = await fetch(page);
+    out.addAll((r['items'] as List).map((e) => Map<String, dynamic>.from(e as Map)));
+    if (r['has_next'] != true) break;
+  }
+  return out;
+}

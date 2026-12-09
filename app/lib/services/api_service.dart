@@ -159,6 +159,10 @@ class ApiService {
   Future<Map<String, dynamic>> getBankTxns(String tab, {int page = 1, String? date}) async =>
       _map(await client.send('GET', '/api/bank-txns', query: {'tab': tab, 'page': page, 'txn_date': date}));
 
+  /// Teeno tab ki ginti + ₹: {unknown: {count, amount}, matched: ..., not_rd: ...}
+  Future<Map<String, dynamic>> getBankSummary({String? date}) async =>
+      _map(await client.send('GET', '/api/bank-txns/summary', query: {'txn_date': date}));
+
   Future<Map<String, dynamic>> getBankDays({int page = 1}) async =>
       _map(await client.send('GET', '/api/bank-txns/days', query: {'page': page}));
 

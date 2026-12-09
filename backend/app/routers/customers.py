@@ -30,7 +30,7 @@ def check_collector(db: Session, collector_id: int | None) -> None:
         return
     collector = crud.get(db, User, collector_id)
     if collector is None or collector.role != "collector" or not collector.active:
-        raise HTTPException(400, "Vasuli wala nahi mila")
+        raise HTTPException(400, "Collector nahi mila")
 
 
 def customer_detail(db: Session, customer: Customer) -> dict:

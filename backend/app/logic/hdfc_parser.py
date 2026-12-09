@@ -3,7 +3,9 @@
 Columns: Date | Narration | Chq./Ref.No. | Value Dt | Withdrawal Amt. | Deposit Amt. | Closing Balance
 - Header row is found by its TEXT, never by fixed position.
 - PDF: a transaction starts with a line beginning with a date (dd/mm/yy); narration wraps to next lines;
-  every page repeats the account header block (ignored). Credit/debit: closing balance went up = credit
+  every page repeats the account header block (ignored). Only page 1 has the column header; later pages start
+  the table after the "From : .. To : .." line. The "Narration" heading is centred, so the narration column
+  is everything between the date and the Ref. column. Credit/debit: closing balance went up = credit
   (main check); column position is used only when the balance cannot tell.
 - Summary on the last page (Opening Balance ... Credits ...) is used to verify the credits total.
 """
@@ -18,6 +20,8 @@ from app.logic.statement_reader import Opened, StatementError, first_lines, grou
 DATE_RE = re.compile(r"^\d{2}/\d{2}/(\d{2}|\d{4})$")
 AMOUNT_RE = re.compile(r"^-?[\d,]+\.\d{2}$")
 UPI_RE = re.compile(r"^UPI-(?P<rest>.+?)-(?P<ifsc>[A-Z]{4}0[A-Z0-9]{6})-(?P<utr>\d{12})(?:-(?P<note>.*))?$")
+FROM_LINE_RE = re.compile(r"^FROM\s*:")
+NAME_ONLY_RE = re.compile(r"^UPI-[A-Z. ]+$")
 ZERO = Decimal("0")
 
 
@@ -181,7 +185,11 @@ def parse_pdf(pages: list[list[dict]]) -> Parsed:
             if header:
                 cols, on_table = header, True
                 continue
-            if "STATEMENT SUMMARY" in upper or upper.startswith("OPENING BALANCE"):
+            if cols is not None and FROM_LINE_RE.match(upper):  # later pages: table starts after this line
+                on_table = True
+                continue
+            compact = upper.replace(" ", "")  # real PDF words come without spaces ("STATEMENTSUMMARY")
+            if "STATEMENTSUMMARY" in compact or compact.startswith("OPENINGBALANCE"):
                 in_summary, on_table = True, False
                 continue
             if in_summary:
@@ -191,8 +199,8 @@ def parse_pdf(pages: list[list[dict]]) -> Parsed:
                 continue
             if not on_table or cols is None:
                 continue
-            narr_x, ref_x = cols["narration"]["x0"], cols["ref"]["x0"]
-            if DATE_RE.match(line[0]["text"]) and line[0]["x0"] < narr_x - 1:
+            narr_x, ref_x = cols["date"]["x1"] + 2, cols["ref"]["x0"]
+            if DATE_RE.match(line[0]["text"]) and line[0]["x0"] < narr_x:
                 amounts = [w for w in line if AMOUNT_RE.match(w["text"]) and w["x0"] > cols["value"]["x0"]]
                 if len(amounts) < 2:
                     continue
@@ -201,14 +209,16 @@ def parse_pdf(pages: list[list[dict]]) -> Parsed:
                                 key=lambda k: abs(cols[k]["right"] - amount_word["x1"]))
                 txns.append({
                     "date": to_date(line[0]["text"]),
-                    "narration": " ".join(w["text"] for w in line if narr_x - 1 <= w["x0"] < ref_x - 1),
+                    "narration": " ".join(w["text"] for w in line[1:] if w["x0"] < ref_x - 1),
                     "ref": " ".join(w["text"] for w in line if ref_x - 1 <= w["x0"] < cols["value"]["x0"] - 1),
                     "amount": to_amount(amount_word["text"]), "balance": to_amount(balance_word["text"]),
                     "column_credit": by_column == "deposit",
                 })
-            elif txns and all(narr_x - 3 <= w["x0"] and w["x1"] <= ref_x + 1 for w in line):
-                # wrapped narration (bank cuts at a fixed width, so join without a space)
-                txns[-1]["narration"] += " ".join(w["text"] for w in line)
+            elif txns and all(narr_x <= w["x0"] and w["x1"] <= ref_x + 1 for w in line):
+                # wrapped narration: bank cuts at a fixed width, so join without a space -- except when only
+                # "UPI-<first name>" is on the line so far (the name itself was broken at its space)
+                gap = " " if NAME_ONLY_RE.match(txns[-1]["narration"]) else ""
+                txns[-1]["narration"] += gap + " ".join(w["text"] for w in line)
 
     if cols is None:
         raise StatementError("unknown_format", "HDFC ka header (Date, Narration, Deposit) nahi mila. Pehli lines: "

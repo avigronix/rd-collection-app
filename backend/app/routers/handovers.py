@@ -91,7 +91,7 @@ def new_handover(body: HandoverIn, user: User = Depends(staff), db: Session = De
     else:
         collector = crud.get(db, User, body.collector_id) if body.collector_id else None
         if collector is None or collector.role != "collector":
-            raise HTTPException(400, "Vasuli wala chuniye")
+            raise HTTPException(400, "Collector chuniye")
         data.update(collector_id=collector.id, status="confirmed", received_amount=body.amount,
                     acted_by=user.id, acted_at=now_utc())
     h = crud.create(db, Handover, data, commit=False)

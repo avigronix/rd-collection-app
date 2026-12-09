@@ -16,7 +16,7 @@ from app.routers import (accounts, auth, customers, handovers, me, messages, pay
 from app.routers import settings as settings_router
 from app.schemas import HealthOut
 
-app = FastAPI(title="RD Collection API", version="0.1.0")
+app = FastAPI(title="Patel RD Saathi API", version="0.1.0")
 
 app.add_middleware(
     CORSMiddleware,

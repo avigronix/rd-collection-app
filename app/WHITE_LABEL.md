@@ -6,8 +6,9 @@ Feature code ko haath nahi lagana. Sirf ye 10 kadam (sab commands `app/` folder 
    `primary` / `primaryDark` / `secondary` rang, `supportPhone`, `supportWhatsApp`, `serverUrl`
    (client ka server, `https://...`), `receiptHeader` / `receiptFooter`, `messagePrefix`.
    `developerCredit` ("Avigronix Technologies") waisa hi rehne dein.
-2. **Logo** — `assets/brand/` me teen files badlein (naam wahi rakhein):
+2. **Logo** — `assets/brand/` me chaar files badlein (naam wahi rakhein):
    - `logo.png`: square, 1024×1024
+   - `logo_fg.png`: Android icon ke liye sirf nishaan, transparent, beech ke 60% me (bahar phone kaat deta hai)
    - `logo_wide.png`: raseed/QR card ke upar
    - `splash.png`: app khulte waqt dikhne wala, square, beech me logo
 3. **Icon/splash ka rang** — `pubspec.yaml` me `flutter_launcher_icons` → `adaptive_icon_background`

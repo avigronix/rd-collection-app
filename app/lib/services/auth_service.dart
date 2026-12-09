@@ -118,6 +118,12 @@ class AuthService extends GetxService with WidgetsBindingObserver {
     locked = false;
   }
 
+  /// PIN badlo (purana PIN zaroori). Customer: yahi login PIN bhi hai.
+  Future<void> changePin(String oldPin, String pin) async {
+    await api.setPin(pin, oldPin: oldPin);
+    await storage.write(key: 'pin', value: pin);
+  }
+
   /// Naye phone par pehle se bana PIN: server se check, phir phone me.
   Future<void> verifyPinOnServer(String pin) async {
     await api.verifyPin(pin);

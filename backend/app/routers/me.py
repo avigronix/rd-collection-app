@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app import crud
 from app.auth import now_utc, require_role
 from app.db import get_db
+from app.logic import messages
 from app.models import Complaint, Customer, Payment, RdAccount, User
 from app.routers.accounts import accounts_out, month_out, qr_out
 from app.routers.payments import with_names
@@ -64,10 +65,19 @@ def my_payments(rd_account_id: int | None = None, p: PageParams = Depends(), use
 # ---------------------------------------------------------------- shikayat
 
 
-def complaints_out(db: Session, rows: list[Complaint]) -> list[dict]:
-    names = {c.id: c.name for c in crud.list_all(db, Customer, filters={"id": {r.customer_id for r in rows}},
-                                                  only_active=False)}
-    return [{**ComplaintOut.model_validate(r).model_dump(), "customer_name": names.get(r.customer_id)} for r in rows]
+def complaints_out(db: Session, rows: list[Complaint], admin: bool = False) -> list[dict]:
+    """admin=True => jawab ho to customer ko WhatsApp/SMS se bhejne ka link (reply_link) bhi."""
+    people = {c.id: c for c in crud.list_all(db, Customer, filters={"id": {r.customer_id for r in rows}},
+                                             only_active=False)}
+    out = []
+    for r in rows:
+        c = people.get(r.customer_id)
+        data = {**ComplaintOut.model_validate(r).model_dump(), "customer_name": c.name if c else None}
+        if admin and c and r.reply:
+            text = f"{c.name} ji, aapki shikayat ka jawab: {r.reply}"
+            data["reply_link"] = messages.send_link(c.message_channel, c.mobile, text)
+        out.append(data)
+    return out
 
 
 @router.post("/me/complaints", response_model=ComplaintOut, status_code=201)
@@ -95,14 +105,14 @@ def list_complaints(status: str | None = Query("open", pattern="^(open|resolved)
     filters = {k: v for k, v in {"status": status, "customer_id": customer_id}.items() if v}
     order = [Complaint.id] if status == "open" else [Complaint.id.desc()]
     page = crud.list_page(db, Complaint, filters=filters, order_by=order, page=p.page, page_size=p.page_size)
-    page["items"] = complaints_out(db, page["items"])
+    page["items"] = complaints_out(db, page["items"], admin=True)
     return page
 
 
 @router.post("/complaints/{complaint_id}/resolve", response_model=ComplaintOut)
 def resolve(complaint_id: int, body: ComplaintReplyIn, admin: User = Depends(admin_only),
             db: Session = Depends(get_db)):
-    """Jawab likh ke band karo (customer ko app me dikhega)."""
+    """Jawab likh ke band karo (customer ko app me dikhega; reply_link se WhatsApp/SMS par bhi)."""
     row = crud.get_or_404(db, Complaint, complaint_id)
     if row.status == "resolved":
         raise HTTPException(400, "Ye shikayat pehle hi band hai")
@@ -111,4 +121,4 @@ def resolve(complaint_id: int, body: ComplaintReplyIn, admin: User = Depends(adm
     crud.add_audit(db, user_id=admin.id, table_name="complaints", row_id=row.id, action="resolve",
                    old_values={"status": "open"}, new_values={"status": "resolved"}, reason=body.reply[:200])
     db.commit()
-    return complaints_out(db, [row])[0]
+    return complaints_out(db, [row], admin=True)[0]

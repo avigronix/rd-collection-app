@@ -39,6 +39,13 @@ class ComplaintsView extends GetView<ComplaintsController> {
                       },
                       child: const Text(S.replyBtn),
                     )
+                  : r['reply_link'] != null
+                  ? IconButton(
+                      key: ValueKey('reply-send-${r['id']}'),
+                      tooltip: S.replySend,
+                      icon: const Icon(Icons.send, color: AppColors.whatsapp),
+                      onPressed: () => controller.sendReply(r),
+                    )
                   : const Icon(Icons.check_circle, color: AppColors.successText),
             ),
           ),

@@ -18,7 +18,7 @@ from app.models import (AuditLog, BankTxn, Complaint, Customer, Device, Handover
 from app.routers.handovers import cash_rows
 from app.routers.payments import with_names
 from app.schemas import (AlertOut, AuditOut, BaakiRow, CollectorDayRow, CollectorReportOut, DashboardOut,
-                         DayMoneyOut, GrowthRow, MonthMoneyOut, Page, PageParams)
+                         DayMoneyOut, GrowthRow, KhataRow, MonthMoneyOut, Page, PageParams)
 
 router = APIRouter(prefix="/api", tags=["reports & alerts"])
 admin_only = require_role("admin")
@@ -135,6 +135,28 @@ def baaki(collector_id: int | None = None, p: PageParams = Depends(), admin: Use
              "mobile": customers[a.customer_id].mobile, "qr_code": a.qr_code, "status": summaries[a.id]["status"],
              "baaki": summaries[a.id]["baaki"], "late_streak": states[a.id]["late_streak"]} for a in late]
     rows.sort(key=lambda r: (-r["baaki"], r["customer_name"]))
+    return page_of(rows, p)
+
+
+@router.get("/reports/khata", response_model=Page[KhataRow])
+def khata(state: str = Query("pending", pattern="^(pending|opened)$"), p: PageParams = Depends(),
+          admin: User = Depends(admin_only), db: Session = Depends(get_db)):
+    """RD / SB khata: pending = Post Office me khulna baaki (RD ka PO no. nahi, ya SB "Hai" nahi);
+    opened = dono khul gaye. Band (closed) account nahi aate."""
+    accounts = crud.list_all(db, RdAccount)
+    customers = {c.id: c for c in crud.list_all(db, Customer, filters={"id": {a.customer_id for a in accounts}})}
+    rows = []
+    for a in accounts:
+        c = customers.get(a.customer_id)
+        if c is None:
+            continue
+        missing = [name for name, ok in (("RD", a.po_account_no), ("SB", c.sb_status == "Hai")) if not ok]
+        if bool(missing) == (state == "pending"):
+            rows.append({"rd_account_id": a.id, "customer_id": c.id, "customer_name": c.name, "mobile": c.mobile,
+                         "qr_code": a.qr_code, "po_account_no": a.po_account_no, "sb_account_no": c.sb_account_no,
+                         "rd_passbook_with": c.rd_passbook_with, "sb_passbook_with": c.sb_passbook_with,
+                         "missing": missing})
+    rows.sort(key=lambda r: (r["customer_name"].lower(), r["qr_code"]))
     return page_of(rows, p)
 
 

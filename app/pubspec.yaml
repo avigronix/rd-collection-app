@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.0.2+3
+version: 1.0.5+6
 
 environment:
   sdk: ^3.14.0
@@ -52,6 +52,7 @@ dependencies:
   uuid: ^4.6.0
   path: ^1.9.1
   sqflite_common: ^2.5.17
+  pdf: ^3.13.1
 
 dev_dependencies:
   flutter_test:
@@ -82,9 +83,9 @@ flutter_launcher_icons:
   ios: true
   image_path: assets/brand/logo.png
   remove_alpha_ios: true
-  background_color_ios: "#0E7C66"
-  adaptive_icon_background: "#0E7C66"
-  adaptive_icon_foreground: assets/brand/logo.png
+  background_color_ios: "#0E6B5A"
+  adaptive_icon_background: "#0E6B5A"
+  adaptive_icon_foreground: assets/brand/logo_fg.png
   min_sdk_android: 26
 
 # Splash (WHITE-LABEL: `dart run flutter_native_splash:create`)

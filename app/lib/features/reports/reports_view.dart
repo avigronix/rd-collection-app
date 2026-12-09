@@ -63,6 +63,7 @@ class ReportsView extends GetView<ReportsController> {
                   _Shortcut(S.baakiWale, Icons.warning_amber_rounded, AppColors.rose, () => controller.openList('baaki')),
                   _Shortcut(S.monthlyReport, Icons.calendar_month_outlined, AppColors.sky, () => controller.openList('monthly')),
                   _Shortcut(S.growthReport, Icons.trending_up, AppColors.emerald, () => controller.openList('growth')),
+                  _Shortcut(S.khataReport, Icons.menu_book_outlined, AppColors.amber, () => controller.openList('khata')),
                   _Shortcut(S.auditLog, Icons.history, AppColors.violet, () => controller.openList('audit')),
                   _Shortcut(S.handoverTitle, Icons.handshake_outlined, AppColors.orange, () => controller.open(Routes.handovers)),
                   _Shortcut(S.alerts, Icons.notifications_outlined, AppColors.indigo, () => controller.open(Routes.alerts)),

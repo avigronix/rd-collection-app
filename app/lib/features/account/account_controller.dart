@@ -40,6 +40,12 @@ class AccountController extends GetxController {
 
   /// Customer (A8): sirf dekhna; data seedha server se (/api/me), phone me nahi rakhte.
   bool get isCustomer => Get.find<AuthService>().user.value?.isCustomer ?? false;
+
+  /// Collector apni cash entry ka amount badal sakta hai (server rokta hai jab us din ka cash admin ko de diya).
+  bool canEditOwn(Payment p) {
+    final u = Get.find<AuthService>().user.value;
+    return u != null && u.isCollector && !p.isOnline && p.json['collected_by'] == u.id;
+  }
   int _entriesPage = 1;
   final complaining = false.obs;
 
@@ -144,8 +150,13 @@ class AccountController extends GetxController {
   List<Map<String, dynamic>> get days =>
       ((monthData.value?['days'] as List?) ?? const []).map((e) => Map<String, dynamic>.from(e as Map)).toList();
 
+  /// Din par tap: due, aaya, aur paisa kis tareekh ko mila (8 tarikh ko 1-8 ka ek saath aaya to "mila 08-12").
   void showDay(Map<String, dynamic> d) => toast(S.dayInfo(
-      d['weekday'] as String? ?? '', Fmt.shortDate(d['date']), Fmt.rupees(d['due']), Fmt.rupees(d['paid'])));
+      d['weekday'] as String? ?? '',
+      Fmt.shortDate(d['date']),
+      Fmt.rupees(d['due']),
+      Fmt.rupees(d['paid']),
+      ((d['received_on'] as List?) ?? const []).map(Fmt.date).join(', ')));
 
   // ---------------------------------------------------------------- entries (phone ki, 3 mahine)
 
@@ -175,14 +186,15 @@ class AccountController extends GetxController {
       ? {'account': account.value?.json, 'name': customer.value?.name}
       : null)!;
 
-  // ---------------------------------------------------------------- admin: entry badlo / hatao (wajah ke saath, audit)
+  // ---------------------------------------------------------------- entry badlo (admin; collector apni) / hatao (admin)
 
   final changing = false.obs;
 
-  /// Naya amount. Returns: null = ho gaya / galti (toast); text = "zyada paisa" — admin "Theek hai" bole to confirmExtra.
-  Future<String?> editEntry(Payment p, String amount, String reason, {bool confirmExtra = false}) =>
+  /// body: amount (+ received_on, mode — sirf admin) + reason.
+  /// Returns: null = ho gaya / galti (toast); text = "zyada paisa" — "Theek hai" bole to confirmExtra.
+  Future<String?> editEntry(Payment p, Map<String, dynamic> body, {bool confirmExtra = false}) =>
       _change(() async {
-        final r = await _api.editPayment(p.json['id'] as int, {'amount': amount, 'reason': reason, 'confirm_extra': confirmExtra});
+        final r = await _api.editPayment(p.json['id'] as int, {...body, 'confirm_extra': confirmExtra});
         await _db.insert('payments', Payment.fromJson(r).toDb());
         toast(S.entryChanged);
       });

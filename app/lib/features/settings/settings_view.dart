@@ -24,11 +24,13 @@ class SettingsView extends GetView<SettingsController> {
           return ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
             Card(
               child: Column(children: [
-                _text(context, S.upiId, 'owner_upi_id', d),
-                _text(context, S.payeeName, 'payee_name', d),
+                _text(context, S.upiId, 'owner_upi_id', d, help: S.upiIdHelp),
+                _text(context, S.payeeName, 'payee_name', d, help: S.payeeNameHelp),
                 ListTile(
                   title: const Text(S.statementPassword),
-                  subtitle: Text(d['statement_password_saved'] == true ? S.passwordSaved : S.passwordNotSaved),
+                  isThreeLine: true,
+                  subtitle: Text('${d['statement_password_saved'] == true ? S.passwordSaved : S.passwordNotSaved}\n'
+                      '${S.statementPasswordHelp}'),
                   trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                     if (d['statement_password_saved'] == true)
                       TextButton(
@@ -54,13 +56,14 @@ class SettingsView extends GetView<SettingsController> {
                   subtitle: const Text(S.sundayHelp),
                   value: d['skip_sundays'] == true,
                   onChanged: (v) async {
-                    if (await confirmDialog(context, S.sundayHelp)) controller.save({'skip_sundays': v});
+                    if (await confirmDialog(context, S.sundayConfirm)) controller.save({'skip_sundays': v});
                   },
                 ),
-                _number(context, S.claimDays, 'claim_alert_days', d),
-                _number(context, S.graceDays, 'grace_days', d),
+                _number(context, S.claimDays, 'claim_alert_days', d, help: S.claimDaysHelp),
+                _number(context, S.graceDays, 'grace_days', d, help: S.graceDaysHelp),
                 SwitchListTile.adaptive(
                   title: const Text(S.timeAlert),
+                  subtitle: const Text(S.timeAlertHelp),
                   value: d['time_alert_on'] == true,
                   onChanged: (v) => controller.save({'time_alert_on': v}),
                 ),
@@ -98,9 +101,17 @@ class SettingsView extends GetView<SettingsController> {
         }),
       );
 
-  Widget _text(BuildContext context, String label, String key, Map<String, dynamic> d) => ListTile(
+  Widget _text(BuildContext context, String label, String key, Map<String, dynamic> d, {String? help}) => ListTile(
         title: Text(label),
-        subtitle: Text((d[key] ?? '—').toString()),
+        isThreeLine: help != null,
+        subtitle: Text.rich(TextSpan(children: [
+          TextSpan(
+              text: (d[key] ?? '').toString().isEmpty ? S.notFilled : d[key].toString(),
+              style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  color: (d[key] ?? '').toString().isEmpty ? AppColors.dangerText : AppColors.text)),
+          if (help != null) TextSpan(text: '\n$help'),
+        ])),
         trailing: const Icon(Icons.edit_outlined),
         onTap: () async {
           final v = await askText(context, label, initial: (d[key] ?? '').toString(), minLength: 2);
@@ -108,8 +119,10 @@ class SettingsView extends GetView<SettingsController> {
         },
       );
 
-  Widget _number(BuildContext context, String label, String key, Map<String, dynamic> d) => ListTile(
+  Widget _number(BuildContext context, String label, String key, Map<String, dynamic> d, {String? help}) =>
+      ListTile(
         title: Text(label),
+        subtitle: help == null ? null : Text(help),
         trailing: Text('${d[key]}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
         onTap: () async {
           final v = await askText(context, label, initial: '${d[key]}', money: true);

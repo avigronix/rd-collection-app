@@ -26,6 +26,11 @@ class Customer {
   String get mobile => json['mobile'] as String? ?? '';
   String? get village => json['village'] as String?;
   String? get address => json['address'] as String?;
+  String? get dob => json['dob'] as String?; // YYYY-MM-DD (janm tithi)
+
+  /// List me mobile ke saath pata (pehli line) — gaon ab nahi rakhte.
+  String get shortLine => [mobileText, if ((address ?? '').trim().isNotEmpty) address!.trim().split('\n').first]
+      .join(' · ');
   String? get homeLat => json['home_lat']?.toString();
   String? get homeLng => json['home_lng']?.toString();
   bool get hasLocation => homeLat != null && homeLng != null;

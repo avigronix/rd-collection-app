@@ -8,6 +8,7 @@ import '../../models/payment.dart';
 import '../../models/rd_account.dart';
 import '../../widgets/account_card.dart';
 import '../../widgets/ask_dialog.dart';
+import '../../widgets/edit_entry_sheet.dart';
 import '../../widgets/entry_row.dart';
 import '../../widgets/month_calendar.dart';
 import '../../widgets/states.dart';
@@ -138,6 +139,8 @@ class AccountView extends GetView<AccountController> {
                           )
                         : controller.isAdmin
                         ? () => _changeEntry(context, entries[i])
+                        : controller.canEditOwn(entries[i])
+                        ? () => _editEntry(context, entries[i], full: false)
                         : null,
                   ),
                 ],
@@ -157,20 +160,23 @@ class AccountView extends GetView<AccountController> {
       context: context,
       showDragHandle: true,
       builder: (c) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          ListTile(
-            key: const ValueKey('edit-entry'),
-            leading: const Icon(Icons.edit_outlined),
-            title: const Text(S.editEntry),
-            onTap: () => Navigator.pop(c, 'edit'),
-          ),
-          ListTile(
-            key: const ValueKey('delete-entry'),
-            leading: const Icon(Icons.delete_outline, color: AppColors.dangerText),
-            title: const Text(S.deleteEntry, style: TextStyle(color: AppColors.dangerText)),
-            onTap: () => Navigator.pop(c, 'delete'),
-          ),
-        ]),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              key: const ValueKey('edit-entry'),
+              leading: const Icon(Icons.edit_outlined),
+              title: const Text(S.editEntry),
+              onTap: () => Navigator.pop(c, 'edit'),
+            ),
+            ListTile(
+              key: const ValueKey('delete-entry'),
+              leading: const Icon(Icons.delete_outline, color: AppColors.dangerText),
+              title: const Text(S.deleteEntry, style: TextStyle(color: AppColors.dangerText)),
+              onTap: () => Navigator.pop(c, 'delete'),
+            ),
+          ],
+        ),
       ),
     );
     if (action == null || !context.mounted) return;
@@ -179,14 +185,17 @@ class AccountView extends GetView<AccountController> {
       if (reason != null) await controller.deleteEntry(p, reason);
       return;
     }
-    final amt = await askText(context, S.newAmount, money: true, initial: p.amount);
-    final paise = Fmt.toPaise(amt ?? '');
-    if (paise == null || paise <= 0 || !context.mounted) return;
-    final reason = await askText(context, S.editReason, minLength: 3);
-    if (reason == null) return;
-    final extra = await controller.editEntry(p, Fmt.paiseToText(paise), reason);
+    await _editEntry(context, p, full: true);
+  }
+
+  /// Entry badlo form. Admin: amount + date + Cash/Online. Collector: sirf apni entry ka amount.
+  Future<void> _editEntry(BuildContext context, Payment p, {required bool full}) async {
+    if (!p.synced || p.json['id'] == null) return toast(S.syncFirst);
+    final body = await editEntrySheet(context, p, full: full);
+    if (body == null || !context.mounted) return;
+    final extra = await controller.editEntry(p, body);
     if (extra != null && context.mounted && await confirmDialog(context, extra)) {
-      await controller.editEntry(p, Fmt.paiseToText(paise), reason, confirmExtra: true);
+      await controller.editEntry(p, body, confirmExtra: true);
     }
   }
 
@@ -247,6 +256,21 @@ class AccountView extends GetView<AccountController> {
       d = {'jama': a.monthJama, 'yog': a.monthYog, 'shesh': a.monthShesh};
     }
     final shesh = Fmt.toPaise((d?['shesh'] ?? '0').toString()) ?? 0;
+    if (a.oldInstallments > 0 &&
+        a.duesFrom.length >= 7 &&
+        controller.monthKey.compareTo(a.duesFrom.substring(0, 7)) < 0) {
+      // purana khata: ye mahina app se pehle jama ho chuka (yahan entry nahi hoti)
+      return Container(
+        key: const ValueKey('month-prepaid'),
+        width: double.infinity,
+        padding: const EdgeInsets.all(14),
+        decoration: AppDecor.tint(AppColors.emerald),
+        child: Text(
+          '${S.monthPrepaid} · ${S.entryStartsFrom(Fmt.date(a.duesFrom))}',
+          style: const TextStyle(color: AppColors.successText, fontWeight: FontWeight.w600),
+        ),
+      );
+    }
     return Row(
       children: [
         Expanded(child: _Tile(S.jama, d == null ? '—' : Fmt.rupees(d['jama']))),
@@ -270,7 +294,7 @@ class AccountView extends GetView<AccountController> {
             children: [
               AccountCard.statusChip(a),
               if (a.installmentsDone.isNotEmpty) StatusChip(S.kisht(a.installmentsDone)),
-              StatusChip(S.kulJama(Fmt.rupees(a.totalJama))),
+              StatusChip(AccountCard.kulJamaText(a)),
               if (a.baakiPaise > 0) StatusChip.danger(S.baaki(Fmt.rupees(a.baaki))),
               if (a.advancePaise > 0) StatusChip.success(S.advance(Fmt.rupees(a.advance))),
               if (a.poNoMissing && !controller.isCustomer) const StatusChip.warn(S.poNoMissing),
@@ -282,7 +306,8 @@ class AccountView extends GetView<AccountController> {
           _kv(S.postOfficeName, a.postOfficeName ?? '—'),
           _kv(S.openingDate, Fmt.date(a.openingDate)),
           _kv(S.maturityDate, Fmt.date(a.maturityDate)),
-          if (a.oldInstallments > 0) _kv(S.oldInstallments, '${a.oldInstallments}'),
+          if (a.oldInstallments > 0) _kv(S.oldInstallmentsShort, '${a.oldInstallments}'),
+          if (a.oldInstallments > 0) _kv(S.entryFromLabel, Fmt.date(a.duesFrom)),
         ],
       ),
     ),

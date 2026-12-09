@@ -87,8 +87,7 @@ class CustomerDetailView extends GetView<CustomerDetailController> {
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(c.name, style: Theme.of(context).textTheme.headlineSmall),
-                  Text([c.mobileText, if ((c.village ?? '').isNotEmpty) c.village].join(' · '),
-                      style: const TextStyle(color: AppColors.muted)),
+                  Text(c.mobileText, style: const TextStyle(color: AppColors.muted)),
                 ]),
               ),
             ]),
@@ -123,6 +122,8 @@ class CustomerDetailView extends GetView<CustomerDetailController> {
       const SizedBox(height: 8),
       Card(
         child: Column(children: [
+          if ((c.address ?? '').isNotEmpty) _InfoRow(S.address, c.address!, Icons.home_work_outlined, AppColors.indigo),
+          if (c.dob != null) _InfoRow(S.dob, Fmt.date(c.dob), Icons.cake_outlined, AppColors.rose),
           _InfoRow(S.rdPassbook, c.rdPassbookWith ?? '—', Icons.menu_book_outlined, AppColors.violet),
           _InfoRow(S.sbAccount, _sbText(c), Icons.account_balance_outlined, AppColors.sky),
           if (c.aadhaarLast4 != null)
@@ -186,7 +187,9 @@ class CustomerDetailView extends GetView<CustomerDetailController> {
   Widget _locationRow(Customer c) => ListTile(
         leading: const IconBubble(Icons.home_outlined, AppColors.emerald, size: 36),
         title: const Text(S.homeLocation),
-        subtitle: Text(c.hasLocation ? '${c.homeLat}, ${c.homeLng}' : S.locationNone),
+        isThreeLine: true,
+        // number (lat/lng) dikhane ka fayda nahi: sirf "save hai" + kis kaam ki hai
+        subtitle: Text('${c.hasLocation ? S.locationIsSaved : S.locationNone}\n${S.locationHelp}'),
         trailing: !controller.canSaveLocation
             ? const Icon(Icons.check_circle, color: AppColors.successText)
             : controller.savingLocation.value

@@ -4,10 +4,10 @@ import '../../core/formatters.dart';
 import '../../core/strings.dart';
 import '../../core/theme.dart';
 import '../../core/ui.dart';
-import '../../models/rd_account.dart';
 import '../../widgets/ask_dialog.dart';
 import '../../widgets/avatar.dart';
 import '../../widgets/paginated_list.dart';
+import '../../widgets/pick_account.dart';
 import '../../widgets/search_field.dart';
 import '../../widgets/states.dart';
 import '../../widgets/sync_badge.dart';
@@ -50,8 +50,18 @@ class TodayView extends GetView<TodayController> {
       hasMore: controller.hasMore.value,
       onLoadMore: () => controller.load(more: true),
       onRefresh: controller.refreshFromServer,
-      itemBuilder: (c, i) => _TodayTile(row: rows[i], onTap: () => _visitSheet(c, rows[i])),
+      itemBuilder: (c, i) => _TodayTile(
+        row: rows[i],
+        onTap: () => _visitSheet(c, rows[i]),
+        onEntry: () => _entry(c, rows[i]),
+      ),
     );
+  }
+
+  /// "+ Entry": seedha cash entry (kai account => chuno).
+  Future<void> _entry(BuildContext context, TodayRow row) async {
+    final a = await pickAccount(context, row.accounts);
+    if (a != null) await controller.openEntry(a);
   }
 
   /// Is ghar ka nateeja chuno.
@@ -99,10 +109,10 @@ const EdgeInsets.fromLTRB(20, 0, 20, 16),
     if (choice == null || !context.mounted) return;
     switch (choice) {
       case 'cash':
-        final a = await _pickAccount(context, row.accounts);
+        final a = await pickAccount(context, row.accounts);
         if (a != null) await controller.openEntry(a);
       case 'online':
-        final a = await _pickAccount(context, row.accounts);
+        final a = await pickAccount(context, row.accounts);
         if (a == null || !context.mounted) return;
         final amt = await askText(context, S.visitOnline,
             money: true, hint: S.onlineAmount, help: S.visitOnlineHelp, initial: '');
@@ -117,31 +127,6 @@ const EdgeInsets.fromLTRB(20, 0, 20, 16),
       case 'khata':
         await controller.openKhata(row.customer);
     }
-  }
-
-  /// Ek hi account => wahi. Kai => chuno.
-  Future<RdAccount?> _pickAccount(BuildContext context, List<RdAccount> list) async {
-    if (list.length == 1) return list.first;
-    return showModalBottomSheet<RdAccount>(
-      context: context,
-      showDragHandle: true,
-      builder: (c) => SafeArea(
-        child: ListView(shrinkWrap: true, children: [
-          const Padding(
-            padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
-            child: Text(S.pickAccount, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-          ),
-          for (final a in list)
-            ListTile(
-              title: Text('${a.qrCode} · ${S.roz(Fmt.rupees(a.daily))}'),
-              trailing: a.baakiPaise > 0
-                  ? Text(S.baaki(Fmt.rupees(a.baaki)), style: const TextStyle(color: AppColors.dangerText))
-                  : const StatusChip.success(S.paid),
-              onTap: () => Navigator.pop(c, a),
-            ),
-        ]),
-      ),
-    );
   }
 }
 
@@ -170,10 +155,11 @@ class _Progress extends StatelessWidget {
 }
 
 class _TodayTile extends StatelessWidget {
-  const _TodayTile({required this.row, required this.onTap});
+  const _TodayTile({required this.row, required this.onTap, required this.onEntry});
 
   final TodayRow row;
   final VoidCallback onTap;
+  final VoidCallback onEntry;
 
   Widget _chip() {
     final v = row.visit;
@@ -200,12 +186,16 @@ class _TodayTile extends StatelessWidget {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(c.name, style: Theme.of(context).textTheme.titleMedium, maxLines: 1, overflow: TextOverflow.ellipsis),
                 const SizedBox(height: 2),
-                Text([if ((c.village ?? '').isNotEmpty) c.village, c.mobileText].join(' · '),
+                Text(c.shortLine,
                     style: const TextStyle(color: AppColors.muted), maxLines: 1, overflow: TextOverflow.ellipsis),
               ]),
             ),
             const SizedBox(width: 8),
-            Opacity(opacity: row.done ? 0.85 : 1, child: _chip()),
+            Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              Opacity(opacity: row.done ? 0.85 : 1, child: _chip()),
+              const SizedBox(height: 6),
+              EntryButton(onPressed: onEntry),
+            ]),
           ]),
         ),
       ),

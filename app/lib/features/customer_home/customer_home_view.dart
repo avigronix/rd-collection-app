@@ -21,7 +21,15 @@ class CustomerHomeView extends GetView<CustomerHomeController> {
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(
           title: const Text(Brand.appName),
-          actions: const [LogoutButton()],
+          actions: [
+            IconButton(
+              key: const ValueKey('change-pin'),
+              tooltip: S.changePin,
+              icon: const Icon(Icons.pin_outlined),
+              onPressed: () => _changePin(context),
+            ),
+            const LogoutButton(),
+          ],
         ),
         body: Obx(() {
           if (controller.loading.value) return const SkeletonList(count: 3, height: 120);
@@ -65,6 +73,19 @@ class CustomerHomeView extends GetView<CustomerHomeController> {
           ),
         ),
       );
+
+  /// "PIN badlo": purana PIN, naya PIN, naya dobara.
+  Future<void> _changePin(BuildContext context) async {
+    final old = await askText(context, S.oldPin, secret: true, minLength: 4);
+    if (old == null || !context.mounted) return;
+    final pin = await askText(context, S.newPin, secret: true, minLength: 4, help: S.pinRule);
+    if (pin == null || !context.mounted) return;
+    if (!RegExp(r'^\d{4}$').hasMatch(pin)) return toast(S.pinRule);
+    final again = await askText(context, S.pinConfirmTitle, secret: true, minLength: 4);
+    if (again == null) return;
+    if (again != pin) return toast(S.pinNotSame);
+    await controller.changePin(old, pin);
+  }
 }
 
 /// Upar rangeen card: Namaste + kul jama + aaj tak baaki.

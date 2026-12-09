@@ -152,6 +152,13 @@ Lat = Annotated[Decimal, Field(ge=-90, le=90, max_digits=9, decimal_places=6)]
 Lng = Annotated[Decimal, Field(ge=-180, le=180, max_digits=9, decimal_places=6)]
 
 
+def check_dob(value: date | None) -> date | None:
+    """Janm tithi: aaj ke baad ki ya 1900 se pehle ki nahi."""
+    if value is not None and not (date(1900, 1, 1) <= value <= date.today()):
+        raise ValueError("Janm tithi sahi daalein")
+    return value
+
+
 def check_aadhaar4(value: str | None) -> str | None:
     """Sirf aakhri 4 digit (poora Aadhaar kabhi save nahi). Khaali => None."""
     if value in (None, ""):
@@ -176,6 +183,7 @@ class CustomerBase(BaseModel):
     village: str | None = Field(None, max_length=100)
     address: str | None = None
     aadhaar_last4: Annotated[str | None, AfterValidator(check_aadhaar4)] = None
+    dob: Annotated[date | None, AfterValidator(check_dob)] = None  # janm tithi
     photo_url: str | None = Field(None, max_length=300)
     collector_id: int | None = None
     message_channel: Literal["whatsapp", "sms"] = "whatsapp"
@@ -284,6 +292,7 @@ class AccountOut(ORMModel):
 
 class CustomerDetail(CustomerListItem):
     address: str | None
+    dob: date | None = None
     home_lat: Decimal | None
     home_lng: Decimal | None
     aadhaar_last4: str | None
@@ -394,6 +403,7 @@ class DayOut(BaseModel):
     paid: Decimal
     status: str  # poora | adhoora | chhoota | aage | no_due
     is_today: bool
+    received_on: list[date] = []  # is din ka paisa kis tareekh ko mila
 
 
 class MonthOut(BaseModel):
@@ -474,6 +484,7 @@ class CustomerSync(ORMModel):
     mobile: str
     village: str | None
     address: str | None
+    dob: date | None = None
     home_lat: Decimal | None
     home_lng: Decimal | None
     photo_url: str | None
@@ -572,6 +583,19 @@ class LinkIn(BaseModel):
 class UndoIn(BaseModel):
     reason: str = Field(min_length=3)
     forget_payer: bool = Field(False, description="Bhejne wala galat customer se juda tha => bhool jao")
+
+
+class TabSumOut(BaseModel):
+    count: int
+    amount: Amount
+
+
+class BankSummaryOut(BaseModel):
+    """Online aaya ki upar wali patti: har tab ki ginti + ₹ rakam."""
+
+    unknown: TabSumOut
+    matched: TabSumOut
+    not_rd: TabSumOut
 
 
 class BankDayOut(BaseModel):
@@ -697,6 +721,7 @@ class ComplaintOut(ORMModel):
     reply: str | None
     created_at: datetime
     resolved_at: datetime | None
+    reply_link: str | None = None  # admin: jawab WhatsApp/SMS se bhejne ka link
 
 
 class MyPaymentOut(BaseModel):
@@ -928,6 +953,21 @@ class BaakiRow(BaseModel):
     status: str
     baaki: Amount
     late_streak: int
+
+
+class KhataRow(BaseModel):
+    """RD / SB khata Post Office me khula ya baaki (report)."""
+
+    rd_account_id: int
+    customer_id: int
+    customer_name: str
+    mobile: str
+    qr_code: str
+    po_account_no: str | None
+    sb_account_no: str | None
+    rd_passbook_with: str | None
+    sb_passbook_with: str | None
+    missing: list[str]  # jo khulna baaki: "RD", "SB"
 
 
 class GrowthRow(BaseModel):

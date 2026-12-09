@@ -89,13 +89,15 @@ FLAG_ACCOUNT_BAND = "account_band"
 FLAG_TIME = "time_farak"
 FLAG_OLD_PHONE = "purane_phone_se"
 FLAG_SCOPE = "scope_ke_bahar"
+FLAG_COLLECTOR_EDIT = "collector_ne_badla"
 FLAG_LABELS = {
     FLAG_BEYOND_LIMIT: "Advance limit se aage",
     FLAG_OVER_ALL: "Saari kisht se zyada paisa",
     FLAG_ACCOUNT_BAND: "Band account me entry (phone se)",
     FLAG_TIME: "Phone ka time galat tha",
     FLAG_OLD_PHONE: "Purane (badle gaye) phone se entry",
-    FLAG_SCOPE: "Ye customer is vasuli wale ka nahi hai",
+    FLAG_SCOPE: "Ye customer is collector ka nahi hai",
+    FLAG_COLLECTOR_EDIT: "Collector ne entry badli",
 }
 
 

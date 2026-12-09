@@ -112,3 +112,6 @@ logs/
 xcuserdata/
 **/xcuserdata/
 *.xcuserstate
+
+# Kotlin build cache (Android build banata hai)
+app/android/.kotlin/

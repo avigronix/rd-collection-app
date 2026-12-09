@@ -12,7 +12,7 @@ from app.logic.allocation import ZERO, account_dues, account_summaries, paid_by_
 from app.logic import messages
 from app.logic.dates import maturity_from, month_days, parse_month, today_india
 from app.logic.qr_code import make_code, upi_link
-from app.models import Customer, RdAccount, User
+from app.models import Allocation, Customer, Payment, RdAccount, User
 from app.schemas import AccountCreate, AccountOut, AccountUpdate, Money, MonthOut, MonthText, Page, PageParams, QrOut
 
 router = APIRouter(prefix="/api/accounts", tags=["rd accounts"])
@@ -199,6 +199,13 @@ def month_out(db: Session, account: RdAccount, m: str | None) -> dict:
     days = month_days(parse_month(m) if m else today)
     dues = account_dues(db, account)
     paid = paid_by_day(db, account.id, days[0], days[-1])
+    received: dict = {}  # din => paisa kis-kis tareekh ko mila (8 tarikh ko 1-8 ka ek saath => sab me 8)
+    for day, got_on in db.execute(
+        select(Allocation.for_date, Payment.received_on).join(Payment, Payment.id == Allocation.payment_id)
+        .where(Allocation.rd_account_id == account.id, Allocation.for_date >= days[0],
+               Allocation.for_date <= days[-1]).distinct()
+    ).all():
+        received.setdefault(day, []).append(got_on)
     out, jama, yog = [], ZERO, ZERO
     for d in days:
         due, got = dues.get(d, ZERO), paid.get(d, ZERO)
@@ -215,6 +222,6 @@ def month_out(db: Session, account: RdAccount, m: str | None) -> dict:
         else:
             status = "aage"
         out.append({"date": d, "weekday": d.strftime("%A"), "due": due, "paid": got,
-                    "status": status, "is_today": d == today})
+                    "status": status, "is_today": d == today, "received_on": sorted(received.get(d, []))})
     return {"rd_account_id": account.id, "month": days[0].strftime("%Y-%m"),
             "jama": jama, "yog": yog, "shesh": max(yog - jama, ZERO), "days": out}

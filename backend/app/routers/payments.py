@@ -1,4 +1,5 @@
-"""Payments (entries). Vasuli wala: sirf cash entry, edit/delete nahi. Admin: sab + edit/delete (wajah ke saath).
+"""Payments (entries). Collector: sirf cash entry; apni entry ka amount badal sakta hai jab tak us din ka cash
+admin ko nahi diya (handover confirm). Admin: sab + edit/delete (wajah ke saath).
 create_payment() is the ONE function that saves an entry; sync push (B5) uses it too."""
 import uuid
 from datetime import date
@@ -12,6 +13,7 @@ from app.db import get_db
 from app.logic.allocation import (
     BAND,
     FLAG_ACCOUNT_BAND,
+    FLAG_COLLECTOR_EDIT,
     FLAG_SCOPE,
     AllocationError,
     ExtraNeedsConfirm,
@@ -20,7 +22,7 @@ from app.logic.allocation import (
 )
 from app.logic import messages
 from app.logic.dates import parse_month, today_india
-from app.models import Allocation, Customer, Payment, RdAccount, User
+from app.models import Allocation, Customer, Handover, Payment, RdAccount, User
 from app.routers.accounts import get_account
 from app.schemas import OkOut, Page, PageParams, PaymentDetail, PaymentEdit, PaymentIn, PaymentOut
 
@@ -42,7 +44,7 @@ def build_fields(db: Session, user: User, account: RdAccount, f: dict) -> dict:
 
     if user.role == "collector":  # vasuli wala: sirf cash, aaj ke hisaab se
         if f.get("mode", "cash") != "cash":
-            raise HTTPException(403, "Vasuli wala sirf cash entry kar sakta hai")
+            raise HTTPException(403, "Collector sirf cash entry kar sakta hai")
         if f.get("period_mode", "auto") != "auto" or f.get("for_date") not in (None, received_on):
             raise HTTPException(403, "Din/mahina chunna sirf admin kar sakta hai")
         f = {**f, "for_date": None, "collected_by": user.id}
@@ -53,12 +55,12 @@ def build_fields(db: Session, user: User, account: RdAccount, f: dict) -> dict:
         collected_by = f.get("collected_by") or user.id  # admin "Khud"
         collector = crud.get(db, User, collected_by)
         if collector is None or collector.role not in ("admin", "collector"):
-            raise HTTPException(400, "Vasuli wala nahi mila")
+            raise HTTPException(400, "Collector nahi mila")
 
     for_date = f.get("for_date") or received_on
     if for_date < account.dues_from:
         if account.old_installments:
-            raise HTTPException(400, f"{account.dues_from.strftime('%d-%m-%Y')} se pehle ki kisht pehle se jama hai")
+            raise HTTPException(400, old_installments_error(account))
         raise HTTPException(400, f"Account {account.opening_date.strftime('%d-%m-%Y')} ko khula; "
                                  f"usse pehle ki date nahi")
     period_mode = f.get("period_mode", "auto")
@@ -70,7 +72,7 @@ def build_fields(db: Session, user: User, account: RdAccount, f: dict) -> dict:
             raise HTTPException(400, "Din chuniye")
         if min(f["dates"]) < account.dues_from:
             if account.old_installments:
-                raise HTTPException(400, f"{account.dues_from.strftime('%d-%m-%Y')} se pehle ki kisht pehle se jama hai")
+                raise HTTPException(400, old_installments_error(account))
             raise HTTPException(400, "Account khulne se pehle ka din nahi chun sakte")
         period_data["dates"] = sorted({d.isoformat() for d in f["dates"]})
     elif period_mode == "month":
@@ -83,6 +85,14 @@ def build_fields(db: Session, user: User, account: RdAccount, f: dict) -> dict:
         "amount": f["amount"], "mode": mode, "received_on": received_on, "collected_by": collected_by,
         "period_mode": period_mode, "period_data": period_data or None,
     }
+
+
+def old_installments_error(account: RdAccount) -> str:
+    """Purane khate ki 'kisht pehle jama' ki wajah se entry nahi hui: wajah + hal dono batao."""
+    n, start = account.old_installments, account.dues_from.strftime("%d-%m-%Y")
+    return (f"Is account me \"app se pehle jama kisht\" = {n} bhari hai, isliye {start} se pehle ke din "
+            f"pehle se jama maane gaye hain. Entry {start} se hogi. Agar ye naya khata hai to account badlein "
+            f"aur \"Purana khata hai?\" band karein.")
 
 
 def with_names(db: Session, payments: list[Payment]) -> list[dict]:
@@ -254,15 +264,32 @@ def get_payment(payment_id: int, user: User = Depends(staff), db: Session = Depe
     return payment_detail(db, payment)
 
 
-# ---------------------------------------------------------------- admin edit / delete
+# ---------------------------------------------------------------- edit (admin; collector apni) / delete (admin)
+
+
+def check_collector_edit(db: Session, user: User, payment: Payment, body: PaymentEdit) -> None:
+    """Collector: sirf apni cash entry ka amount (+ note). Us din ka cash admin ne le liya (handover confirm)
+    to band — tab sirf admin badal sakta hai."""
+    if payment.collected_by != user.id or payment.mode != "cash":
+        raise HTTPException(403, "Sirf apni cash entry badal sakte hain")
+    if body.model_fields_set - {"amount", "note", "reason", "confirm_extra"}:
+        raise HTTPException(403, "Collector sirf amount badal sakta hai. Date ya Cash/Online admin badlega")
+    handed = crud.list_all(db, Handover, filters={"collector_id": user.id, "status": "confirmed"},
+                           where=[Handover.given_on >= payment.received_on], limit=1)
+    if handed:
+        raise HTTPException(403, "Is din ka cash admin ko mil chuka hai — ab sirf admin badal sakta hai")
 
 
 @router.patch("/{payment_id}", response_model=PaymentDetail)
-def edit_payment(payment_id: int, body: PaymentEdit, admin: User = Depends(admin_only),
+def edit_payment(payment_id: int, body: PaymentEdit, user: User = Depends(staff),
                  db: Session = Depends(get_db)):
-    """Entry badlo (sirf admin, wajah zaroori). Hisaab dobara chalta hai, entry par "Edited" lagta hai."""
+    """Entry badlo (wajah zaroori). Admin: amount, date, Cash/Online, din/mahina. Collector: sirf apni entry ka
+    amount, handover confirm hone tak (admin ke Alerts me "Collector ne entry badli").
+    Hisaab dobara chalta hai, entry par "Edited" lagta hai."""
     payment = crud.get_or_404(db, Payment, payment_id, filters={"active": True})
-    account = crud.get(db, RdAccount, payment.rd_account_id)
+    account = get_account(db, payment.rd_account_id, user)  # collector: sirf apne customer
+    if user.role == "collector":
+        check_collector_edit(db, user, payment, body)
     old_data = payment.period_data or {}
     current = {
         "amount": payment.amount, "mode": payment.mode, "received_on": payment.received_on,
@@ -271,17 +298,19 @@ def edit_payment(payment_id: int, body: PaymentEdit, admin: User = Depends(admin
         "dates": [date.fromisoformat(d) for d in old_data.get("dates", [])], "month": old_data.get("month"),
     }
     changes = body.model_dump(exclude_unset=True, exclude={"reason", "note", "confirm_extra"})
-    fields = build_fields(db, admin, account, {**current, **changes})
+    fields = build_fields(db, user, account, {**current, **changes})
     if "note" in body.model_fields_set:
         fields["note"] = body.note
     old, new = crud.changed_values(payment, fields)
     if not new:
         raise HTTPException(400, "Kuch badla nahi")
     old_amount = payment.amount
+    if user.role == "collector" and FLAG_COLLECTOR_EDIT not in (payment.flags or []):
+        fields["flags"] = (payment.flags or []) + [FLAG_COLLECTOR_EDIT]  # admin ke Alerts me dikhe
     crud.update(db, Payment, payment.id, {**fields, "edited": True}, commit=False)
     reallocate_or_400(db, account, payment.id, body.confirm_extra)
     messages.payment_changed(db, payment, old_amount)
-    crud.add_audit(db, user_id=admin.id, table_name="payments", row_id=payment.id, action="update",
+    crud.add_audit(db, user_id=user.id, table_name="payments", row_id=payment.id, action="update",
                    old_values=old, new_values=new, reason=body.reason)
     db.commit()
     return payment_detail(db, payment)

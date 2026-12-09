@@ -72,7 +72,7 @@ class Routes {
 
   static const handovers = '/handovers'; // admin
   static const postOffice = '/post-office';
-  static const reportList = '/report-list'; // ?kind=baaki|monthly|growth|audit
+  static const reportList = '/report-list'; // ?kind=baaki|monthly|growth|khata|audit
   static String report(String kind) => '$reportList?kind=$kind';
   static const alerts = '/alerts';
   static const users = '/users';

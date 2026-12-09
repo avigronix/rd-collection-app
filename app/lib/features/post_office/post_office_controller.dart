@@ -4,9 +4,11 @@ import 'package:get/get.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../core/formatters.dart';
+import '../../core/server_pager.dart';
 import '../../core/strings.dart';
 import '../../services/api_client.dart';
 import '../../services/api_service.dart';
+import '../../services/report_pdf.dart';
 import '../../widgets/states.dart';
 
 /// Post Office: Ready (Agent Portal list, CSV, "Jama ho gaya" + ref no.), Kam aaya, Late (3 mahine),
@@ -113,6 +115,38 @@ class PostOfficeController extends GetxController {
     }
   }
 
+  /// Ready list ka PDF (Agent Portal jaise column: PO no. ke kram me).
+  Future<void> sharePdf() async {
+    if (busy.value) return;
+    busy.value = true;
+    try {
+      final rows = await allPages((page) => _api.poReady(page: page, postOffice: postOffice.value));
+      final r = ready.value ?? const {};
+      await ReportPdf.share(
+        S.poReadyPdf,
+        [S.rdPoNo, S.aslaasHead, S.name, S.monthsHead, S.amountHead, S.feeHead],
+        [
+          for (final x in rows)
+            [
+              '${x['po_account_no'] ?? '-'}',
+              '${x['aslaas_no'] ?? '-'}',
+              '${x['customer_name'] ?? ''}',
+              '${x['months_count']}',
+              ReportPdf.rs(x['amount']),
+              ReportPdf.rs(x['default_fee']),
+            ],
+        ],
+        summary: '${S.amountHead}: ${ReportPdf.rs(r['total_amount'])} - ${S.feeHead}: ${ReportPdf.rs(r['total_fee'])}',
+      );
+    } on AppError catch (e) {
+      toast(e.message);
+    } catch (_) {
+      toast(S.somethingWrong);
+    } finally {
+      busy.value = false;
+    }
+  }
+
   /// "Jama ho gaya": chune hue account + ref no. => server (message bhi banta hai).
   Future<bool> deposit(String refNo) async {
     final rows = chosen;
@@ -133,6 +167,12 @@ class PostOfficeController extends GetxController {
   }
 
   Future<bool> undo(Map<String, dynamic> d, String reason) => _act(() => _api.poUndo(d['id'] as int, reason));
+
+  /// "Paisa nikal diya": Post Office se paisa nikal ke customer ko de diya => account Closed (har list se hat jaata hai).
+  Future<bool> closeAccount(Map<String, dynamic> row) => _act(() async {
+        await _api.updateAccount(row['rd_account_id'] as int, {'status': 'closed', 'reason': S.paidOutReason});
+        toast(S.accountClosedGone);
+      });
 
   /// Late / maturity wale customer ko message (Message baaki me banta hai).
   Future<bool> makeMessage(Map<String, dynamic> row, String type) => _act(() async {

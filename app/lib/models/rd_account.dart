@@ -14,15 +14,15 @@ class RdAccount {
 
   Map<String, dynamic> toJson() => json;
   Map<String, Object?> toDb() => {
-        'id': id,
-        'customer_id': customerId,
-        'serial_no': json['serial_no'],
-        'qr_code': qrCode,
-        'status': status,
-        'active': active ? 1 : 0,
-        'baaki_paise': Fmt.toPaise(baaki) ?? 0,
-        'json': jsonEncode(json),
-      };
+    'id': id,
+    'customer_id': customerId,
+    'serial_no': json['serial_no'],
+    'qr_code': qrCode,
+    'status': status,
+    'active': active ? 1 : 0,
+    'baaki_paise': Fmt.toPaise(baaki) ?? 0,
+    'json': jsonEncode(json),
+  };
 
   int get id => json['id'] as int;
   int get customerId => json['customer_id'] as int;
@@ -57,12 +57,15 @@ class RdAccount {
 
   int get baakiPaise => Fmt.toPaise(baaki) ?? 0;
   int get advancePaise => Fmt.toPaise(advance) ?? 0;
-  bool get monthFull => (Fmt.toPaise(monthYog) ?? 0) > 0 && (Fmt.toPaise(monthShesh) ?? 0) == 0;
 
-  /// Progress bar: is mahine ka jama / yog (0..1).
+  /// Is mahine kuch due nahi (purane khate me ye mahina "app se pehle jama" me gina gaya).
+  bool get noDueThisMonth => (Fmt.toPaise(monthYog) ?? 0) == 0;
+  bool get monthFull => noDueThisMonth || (Fmt.toPaise(monthShesh) ?? 0) == 0;
+
+  /// Progress bar: is mahine ka jama / yog (0..1). Kuch due nahi = poora.
   double get monthProgress {
     final yog = Fmt.toPaise(monthYog) ?? 0;
-    if (yog == 0) return 0;
+    if (yog == 0) return 1;
     return ((Fmt.toPaise(monthJama) ?? 0) / yog).clamp(0, 1).toDouble();
   }
 

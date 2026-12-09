@@ -101,6 +101,7 @@ class Customer(Common, Base):
     home_lat: Mapped[Decimal | None] = mapped_column(LatLng)
     home_lng: Mapped[Decimal | None] = mapped_column(LatLng)
     aadhaar_last4: Mapped[str | None] = mapped_column(String(4))
+    dob: Mapped[date | None] = mapped_column(Date)  # janm tithi (client ne maangi)
     photo_url: Mapped[str | None] = mapped_column(String(300))
     collector_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), index=True)
     message_channel: Mapped[str] = mapped_column(String(10), default="whatsapp")  # whatsapp | sms

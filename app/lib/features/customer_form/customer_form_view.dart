@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 
+import '../../core/formatters.dart';
 import '../../core/strings.dart';
 import '../../core/theme.dart';
 import '../../core/ui.dart';
@@ -67,17 +68,18 @@ class CustomerFormView extends GetView<CustomerFormController> {
         ),
       ),
       const SizedBox(height: 16),
+      // kram client ke kehne par (Aadhaar card jaisa): Naam -> Janm tithi -> Aadhaar -> Pata -> Mobile. Gaon nahi.
       _field(controller.name, S.name, key: 'name', error: errs['name'], caps: TextCapitalization.words),
       gap,
-      _field(controller.mobile, S.mobile,
-          key: 'mobile', error: errs['mobile'], digits: 10, keyboard: TextInputType.phone),
-      gap,
-      _field(controller.village, S.village, key: 'village', caps: TextCapitalization.words),
-      gap,
-      _field(controller.address, S.address, key: 'address', lines: 2),
+      _dob(context),
       gap,
       _field(controller.aadhaar4, S.aadhaarLast4,
           key: 'aadhaar4', error: errs['aadhaar'], digits: 4, keyboard: TextInputType.number, prefix: 'XXXX XXXX '),
+      gap,
+      _field(controller.address, S.address, key: 'address', lines: 5, minLines: 3, keyboard: TextInputType.multiline),
+      gap,
+      _field(controller.mobile, S.mobile,
+          key: 'mobile', error: errs['mobile'], digits: 10, keyboard: TextInputType.phone),
       gap,
       DropdownButtonFormField<int?>(
         key: const ValueKey('collector'),
@@ -123,6 +125,7 @@ class CustomerFormView extends GetView<CustomerFormController> {
           int? digits,
           TextInputType? keyboard,
           int lines = 1,
+          int? minLines,
           String? prefix,
           TextCapitalization caps = TextCapitalization.none}) =>
       TextField(
@@ -130,12 +133,43 @@ class CustomerFormView extends GetView<CustomerFormController> {
         controller: c,
         keyboardType: keyboard,
         maxLines: lines,
+        minLines: minLines,
         textCapitalization: caps,
         inputFormatters: digits == null
             ? null
             : [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(digits)],
         decoration: InputDecoration(labelText: label, errorText: error, prefixText: prefix),
       );
+
+  /// Janm tithi: tap => calendar; X => hatao.
+  Widget _dob(BuildContext context) {
+    final d = controller.dob.value;
+    return InkWell(
+      key: const ValueKey('dob'),
+      borderRadius: BorderRadius.circular(14),
+      onTap: () async {
+        final today = Fmt.todayIndia();
+        final picked = await showDatePicker(
+          context: context,
+          initialDate: d ?? DateTime(today.year - 30),
+          firstDate: DateTime(1900),
+          lastDate: today,
+          initialEntryMode: DatePickerEntryMode.input, // seedha tareekh likh sakein (DD-MM-YYYY)
+          helpText: S.dob,
+        );
+        if (picked != null) controller.dob.value = picked;
+      },
+      child: InputDecorator(
+        decoration: InputDecoration(
+          labelText: '${S.dob} ${S.optional}',
+          suffixIcon: d == null
+              ? const Icon(Icons.calendar_today_outlined)
+              : IconButton(icon: const Icon(Icons.close), onPressed: () => controller.dob.value = null),
+        ),
+        child: Text(d == null ? '—' : Fmt.date(d)),
+      ),
+    );
+  }
 
   /// Khaali / option1 / option2 (purani value bhi dikhe).
   Widget _choice(String label, Rxn<String> value, List<String> options) {

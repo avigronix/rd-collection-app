@@ -1,6 +1,7 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:get/get.dart';
 
+import '../../core/strings.dart';
 import '../../models/account_choice.dart';
 import '../../services/api_client.dart';
 import '../../services/api_service.dart';
@@ -14,6 +15,7 @@ class OnlineController extends GetxController {
 
   final tab = 'unknown'.obs;
   final counts = <String, int>{'unknown': 0, 'matched': 0, 'not_rd': 0}.obs;
+  final amounts = <String, String>{}.obs; // har tab ka ₹ jod (server se)
   final items = <Map<String, dynamic>>[].obs;
   final hasMore = false.obs;
   final loading = true.obs;
@@ -54,11 +56,11 @@ class OnlineController extends GetxController {
     hasMore.value = page['has_next'] == true;
   }
 
-  /// Teeno tab ki ginti (har tab ka total).
+  /// Teeno tab ki ginti + ₹ ek hi call me (beech me galat jod nahi dikhta).
   Future<void> _loadCounts() async {
-    for (final t in tabs) {
-      counts[t] = (await _api.getBankTxns(t, date: day.value))['total'] as int;
-    }
+    final s = await _api.getBankSummary(date: day.value);
+    counts.assignAll({for (final t in tabs) t: (s[t] as Map)['count'] as int});
+    amounts.assignAll({for (final t in tabs) t: (s[t] as Map)['amount'].toString()});
   }
 
   Future<void> _loadDays() async {
@@ -128,8 +130,12 @@ class OnlineController extends GetxController {
 
   Future<String?> notRd(Map<String, dynamic> txn) => _act(() => _api.notRdTxn(txn['id'] as int));
 
-  Future<String?> undo(Map<String, dynamic> txn, String reason, {bool forgetPayer = false}) =>
-      _act(() => _api.undoTxn(txn['id'] as int, reason, forgetPayer: forgetPayer));
+  /// Wapas lo => credit "Pata karo" tab me jata hai; wahi tab khol do taaki dikhe kahan gaya.
+  Future<String?> undo(Map<String, dynamic> txn, String reason, {bool forgetPayer = false}) => _act(() async {
+        await _api.undoTxn(txn['id'] as int, reason, forgetPayer: forgetPayer);
+        tab.value = 'unknown';
+        toast(S.movedToBaaki);
+      });
 
   Future<String?> _act(Future<void> Function() f) async {
     if (busy.value) return null;

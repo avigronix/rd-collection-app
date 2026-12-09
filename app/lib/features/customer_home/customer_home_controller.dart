@@ -6,6 +6,7 @@ import '../../core/strings.dart';
 import '../../models/rd_account.dart';
 import '../../services/api_client.dart';
 import '../../services/api_service.dart';
+import '../../services/auth_service.dart';
 import '../../widgets/states.dart';
 
 /// Customer ka ghar: apne RD account (progress, baaki) + meri shikayat. Sab net se (customer ka offline data nahi).
@@ -54,6 +55,16 @@ class CustomerHomeController extends GetxController {
   }
 
   Future<void> open(RdAccount a) => Get.toNamed(Routes.account(a.id))!;
+
+  /// Customer apna login PIN khud badle (purana PIN zaroori). Admin bhi badal sakta hai.
+  Future<void> changePin(String oldPin, String pin) async {
+    try {
+      await Get.find<AuthService>().changePin(oldPin, pin);
+      toast(S.pinChanged);
+    } on AppError catch (e) {
+      toast(e.message);
+    }
+  }
 
   Future<void> complain(String text) async {
     if (sending.value) return;

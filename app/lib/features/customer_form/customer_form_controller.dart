@@ -1,5 +1,6 @@
 import 'package:get/get.dart';
 
+import '../../core/formatters.dart';
 import '../../core/routes.dart';
 import '../../core/strings.dart';
 import '../../core/ui.dart';
@@ -17,7 +18,6 @@ class CustomerFormController extends GetxController {
 
   final name = TextEditingController();
   final mobile = TextEditingController();
-  final village = TextEditingController();
   final address = TextEditingController();
   final aadhaar4 = TextEditingController();
   final sbNo = TextEditingController();
@@ -28,6 +28,7 @@ class CustomerFormController extends GetxController {
   final passbookWith = Rxn<String>();
   final sbStatus = Rxn<String>();
   final sbPassbookWith = Rxn<String>();
+  final dob = Rxn<DateTime>(); // janm tithi (Aadhaar scan se ya khud chuno)
 
   final collectors = <Map<String, dynamic>>[].obs;
   final ready = false.obs;
@@ -62,7 +63,7 @@ class CustomerFormController extends GetxController {
   void _fill(Customer c) {
     name.text = c.name;
     mobile.text = c.mobile;
-    village.text = c.village ?? '';
+    dob.value = c.dob == null ? null : DateTime.tryParse(c.dob!);
     address.text = c.address ?? '';
     aadhaar4.text = c.aadhaarLast4 ?? '';
     sbNo.text = c.sbAccountNo ?? '';
@@ -92,9 +93,11 @@ class CustomerFormController extends GetxController {
       }
       if (r.name != null) name.text = r.name!;
       if (r.last4 != null) aadhaar4.text = r.last4!;
+      final d = parseDob(r.dob);
+      if (d != null) dob.value = d;
       scanNote.value = [
         r.isComplete ? S.aadhaarScanDone : S.aadhaarScanPartial,
-        if (r.dob != null) S.aadhaarDob(r.dob!),
+        if (r.dob != null && d == null) S.dobYearOnly(r.dob!),
       ].join('\n');
     } on AppError catch (e) {
       scanNote.value = e.message;
@@ -103,6 +106,14 @@ class CustomerFormController extends GetxController {
     } finally {
       scanning.value = false;
     }
+  }
+
+  /// Aadhaar ki "12/05/1985" => DateTime. Sirf saal ("1990") ho to null (khud chunna padega).
+  static DateTime? parseDob(String? text) {
+    final m = RegExp(r'^(\d{2})[/-](\d{2})[/-](\d{4})$').firstMatch(text ?? '');
+    if (m == null) return null;
+    final d = DateTime(int.parse(m[3]!), int.parse(m[2]!), int.parse(m[1]!));
+    return d.day == int.parse(m[1]!) && d.month == int.parse(m[2]!) ? d : null; // 31/02 jaisi galat tareekh nahi
   }
 
   bool _validate() {
@@ -120,7 +131,7 @@ class CustomerFormController extends GetxController {
   Map<String, dynamic> get body => {
         'name': name.text.trim(),
         'mobile': mobile.text.trim(),
-        'village': _text(village),
+        'dob': dob.value == null ? null : Fmt.apiDate(dob.value!),
         'address': _text(address),
         'aadhaar_last4': _text(aadhaar4),
         'collector_id': collectorId.value,
@@ -155,7 +166,7 @@ class CustomerFormController extends GetxController {
 
   @override
   void onClose() {
-    for (final c in [name, mobile, village, address, aadhaar4, sbNo, notes]) {
+    for (final c in [name, mobile, address, aadhaar4, sbNo, notes]) {
       c.dispose();
     }
     super.onClose();
