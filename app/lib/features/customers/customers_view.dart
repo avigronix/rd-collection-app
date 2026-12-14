@@ -5,8 +5,8 @@ import '../../core/strings.dart';
 import '../../core/theme.dart';
 import '../../core/ui.dart';
 import '../../widgets/avatar.dart';
+import '../../widgets/entry_button.dart';
 import '../../widgets/paginated_list.dart';
-import '../../widgets/pick_account.dart';
 import '../../widgets/search_field.dart';
 import '../../widgets/states.dart';
 import '../../widgets/sync_badge.dart';
@@ -19,8 +19,8 @@ class CustomersView extends GetView<CustomersController> {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text(S.customers), actions: [
-          if (controller.isAdmin)
-            Padding(
+          // collector bhi naya customer bana sakta hai (bina net bhi; sync par server par)
+          Padding(
               padding: const EdgeInsets.only(right: 12),
               child: FilledButton.icon(
                 key: const ValueKey('new-customer'),
@@ -70,12 +70,7 @@ class CustomersView extends GetView<CustomersController> {
       itemBuilder: (c, i) => _CustomerTile(
         row: rows[i],
         onTap: () => controller.open(rows[i].customer),
-        onEntry: () async {
-          final list = await controller.entryAccounts(rows[i].customer);
-          if (!c.mounted) return;
-          final a = await pickAccount(c, list);
-          if (a != null) await controller.newEntry(a);
-        },
+        onEntry: () => controller.newEntry(rows[i].customer),
       ),
     );
   }

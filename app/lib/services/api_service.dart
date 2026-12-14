@@ -49,8 +49,6 @@ class ApiService {
       _map(await client.send('PATCH', '/api/customers/$id', data: body));
 
   /// Ghar ki GPS (lat/lng text, 6 decimal tak).
-  Future<Map<String, dynamic>> saveLocation(int customerId, String lat, String lng) async =>
-      _map(await client.send('PUT', '/api/customers/$customerId/location', data: {'lat': lat, 'lng': lng}));
 
   /// Bina login khata dekhne ka link. newLink=true => naya link, purana band.
   Future<String> shareLink(int customerId, {bool newLink = false}) async =>
@@ -61,8 +59,13 @@ class ApiService {
   Future<Map<String, dynamic>> getAccount(int id) async => _map(await client.send('GET', '/api/accounts/$id'));
 
   /// Naya QR code (purana chhapa QR band). Sirf admin, jaan-boojh kar.
-  Future<Map<String, dynamic>> regenerateQr(int id) async =>
-      _map(await client.send('POST', '/api/accounts/$id/regenerate-qr'));
+  /// Customer ka naya QR code (purana band). Jawab = customer detail.
+  Future<Map<String, dynamic>> regenerateCustomerQr(int customerId) async =>
+      _map(await client.send('POST', '/api/customers/$customerId/regenerate-qr'));
+
+  /// Collector: customer ka mobile (sirf jab khaali ho). Jawab = customer detail.
+  Future<Map<String, dynamic>> setCustomerMobile(int customerId, String mobile) async =>
+      _map(await client.send('PUT', '/api/customers/$customerId/mobile', data: {'mobile': mobile}));
 
   Future<Map<String, dynamic>> createAccount(Map<String, dynamic> body) async =>
       _map(await client.send('POST', '/api/accounts', data: body));
@@ -71,8 +74,9 @@ class ApiService {
       _map(await client.send('PATCH', '/api/accounts/$id', data: body));
 
   /// QR ka UPI link (app khud QR banati hai).
-  Future<Map<String, dynamic>> getQr(int accountId, {String? amount}) async =>
-      _map(await client.send('GET', '/api/accounts/$accountId/qr', query: {'amount': amount}));
+  /// Customer ka EK QR (saare khaton ka). Mobile nahi => galti "mobile daalein".
+  Future<Map<String, dynamic>> getCustomerQr(int customerId, {String? amount}) async =>
+      _map(await client.send('GET', '/api/customers/$customerId/qr', query: {'amount': amount}));
 
   /// Mahine ka calendar. month = "2026-12".
   Future<Map<String, dynamic>> getMonth(int accountId, String month) async =>
@@ -80,11 +84,6 @@ class ApiService {
 
   // ---------------------------------------------------------------- payments (entry)
 
-  /// Save se pehle hisaab: allocation_text, needs_confirm, extra_text. Kuch save nahi hota.
-  Future<Map<String, dynamic>> previewPayment(Map<String, dynamic> body) async =>
-      _map(await client.send('POST', '/api/payments/preview', data: body));
-
-  /// Entry save (same client_id dobara = wahi entry). 409 = zyada paisa, confirm_extra chahiye.
   Future<Map<String, dynamic>> createPayment(Map<String, dynamic> body) async =>
       _map(await client.send('POST', '/api/payments', data: body));
 
@@ -117,9 +116,11 @@ class ApiService {
       _map(await client.send('GET', '/api/handovers', query: {'page': page, 'status': status}));
 
   /// Vasuli wala: maango. Admin: collectorId ke saath = seedha liya (turant confirm).
-  Future<Map<String, dynamic>> createHandover(String amount, {String? note, int? collectorId}) async =>
+  /// receivedAmount: admin ko asal me kitna mila (khaali = jitna maanga).
+  Future<Map<String, dynamic>> createHandover(String amount, {String? note, int? collectorId, String? receivedAmount}) async =>
       _map(await client.send('POST', '/api/handovers',
-          data: {'amount': amount, 'note': note, 'collector_id': collectorId}..removeWhere((k, v) => v == null)));
+          data: {'amount': amount, 'note': note, 'collector_id': collectorId, 'received_amount': receivedAmount}
+            ..removeWhere((k, v) => v == null)));
 
   Future<Map<String, dynamic>> confirmHandover(int id, String receivedAmount, {String? note}) async =>
       _map(await client.send('POST', '/api/handovers/$id/confirm',
@@ -141,6 +142,12 @@ class ApiService {
 
   Future<Map<String, dynamic>> editPayment(int id, Map<String, dynamic> body) async =>
       _map(await client.send('PATCH', '/api/payments/$id', data: body));
+
+  /// Entry ki history (purani pehle).
+  Future<List<Map<String, dynamic>>> paymentHistory(int id) async =>
+      ((await client.send('GET', '/api/payments/$id/history')) as List)
+          .map((e) => Map<String, dynamic>.from(e as Map))
+          .toList();
 
   Future<void> deletePayment(int id, String reason) =>
       client.send('DELETE', '/api/payments/$id', query: {'reason': reason});
@@ -166,9 +173,9 @@ class ApiService {
   Future<Map<String, dynamic>> getBankDays({int page = 1}) async =>
       _map(await client.send('GET', '/api/bank-txns/days', query: {'page': page}));
 
-  Future<Map<String, dynamic>> linkTxn(int id, int accountId, {bool savePayer = true, String? reason}) async =>
+  Future<Map<String, dynamic>> linkTxn(int id, int customerId, {bool savePayer = true, String? reason}) async =>
       _map(await client.send('POST', '/api/bank-txns/$id/link',
-          data: {'rd_account_id': accountId, 'save_payer': savePayer, 'reason': reason}));
+          data: {'customer_id': customerId, 'save_payer': savePayer, 'reason': reason}));
 
   Future<Map<String, dynamic>> notRdTxn(int id) async =>
       _map(await client.send('POST', '/api/bank-txns/$id/not-rd'));
@@ -201,8 +208,7 @@ class ApiService {
   Future<Map<String, dynamic>> myMonth(int accountId, String month) async =>
       _map(await client.send('GET', '/api/me/accounts/$accountId/month', query: {'m': month}));
 
-  Future<Map<String, dynamic>> myQr(int accountId) async =>
-      _map(await client.send('GET', '/api/me/accounts/$accountId/qr'));
+  Future<Map<String, dynamic>> myQr() async => _map(await client.send('GET', '/api/me/qr'));
 
   Future<Map<String, dynamic>> myPayments({int page = 1, int? accountId}) async =>
       _map(await client.send('GET', '/api/me/payments', query: {'page': page, 'rd_account_id': accountId}));
@@ -235,6 +241,14 @@ class ApiService {
 
   Future<Map<String, dynamic>> poList(String kind, {int page = 1}) async =>
       _map(await client.send('GET', '/api/post-office/$kind', query: {'page': page})); // short|warnings|closing|done
+
+  /// ₹20,000 split ke liye khate (agli baaki kisht + sujhaye mahine).
+  Future<Map<String, dynamic>> poSplitList({int page = 1}) async =>
+      _map(await client.send('GET', '/api/post-office/split-list', query: {'page': page, 'page_size': 100}));
+
+  /// Chune khate => group (har group muldhan <= ₹20,000). Kuch save nahi hota.
+  Future<Map<String, dynamic>> poSplit(List<Map<String, dynamic>> items) async =>
+      _map(await client.send('POST', '/api/post-office/split', data: {'items': items}));
 
   Future<Map<String, dynamic>> poDeposit(Map<String, dynamic> body) async =>
       _map(await client.send('POST', '/api/post-office/deposit', data: body));

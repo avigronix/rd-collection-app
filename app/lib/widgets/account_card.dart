@@ -59,7 +59,7 @@ class AccountCard extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          '${a.qrCode} · ${Fmt.rupees(a.monthly)}${S.perMonth}',
+                          '${a.label} · ${Fmt.rupees(a.monthly)}${S.perMonth}',
                           style: Theme.of(context).textTheme.titleMedium,
                         ),
                         const SizedBox(height: 2),

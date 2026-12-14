@@ -5,7 +5,7 @@ import '../../core/formatters.dart';
 import '../../core/strings.dart';
 import '../../core/theme.dart';
 import '../../core/ui.dart';
-import '../../widgets/account_picker.dart';
+import '../../widgets/customer_picker.dart';
 import '../../widgets/ask_dialog.dart';
 import '../../widgets/avatar.dart';
 import '../../widgets/paginated_list.dart';
@@ -251,7 +251,7 @@ class _TxnCard extends GetView<OnlineController> {
   Widget build(BuildContext context) {
     final status = t['status'] as String;
     final utr = t['utr'].toString();
-    final suggested = t['suggested_account_id'] as int?;
+    final suggested = t['suggested_customer_id'] as int?; // paisa customer me judta hai (saare khaton me)
     final unknown = status == 'unknown';
     return Card(
       shape: unknown && suggested != null
@@ -369,16 +369,16 @@ class _TxnCard extends GetView<OnlineController> {
     return (p.first[0] + (p.length > 1 ? p.last[0] : '')).toUpperCase();
   }
 
-  Future<void> _link(BuildContext context, int accountId) async {
-    if (await controller.link(t, accountId) == 'reason' && context.mounted) {
+  Future<void> _link(BuildContext context, int customerId) async {
+    if (await controller.link(t, customerId) == 'reason' && context.mounted) {
       final reason = await askText(context, S.linkReason, minLength: 3);
-      if (reason != null) await controller.link(t, accountId, reason: reason);
+      if (reason != null) await controller.link(t, customerId, reason: reason);
     }
   }
 
   Future<void> _pickAndLink(BuildContext context) async {
-    final picked = await pickAccount(context, controller.searchAccounts, initial: '');
-    if (picked != null && context.mounted) await _link(context, picked.account.id);
+    final picked = await pickCustomer(context, controller.searchCustomers, initial: '');
+    if (picked != null && context.mounted) await _link(context, picked.id);
   }
 
   Future<void> _undo(BuildContext context) async {

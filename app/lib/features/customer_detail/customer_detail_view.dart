@@ -5,7 +5,6 @@ import '../../core/strings.dart';
 import '../../core/theme.dart';
 import '../../core/ui.dart';
 import '../../models/customer.dart';
-import '../../models/rd_account.dart';
 import '../../widgets/account_card.dart';
 import '../../widgets/ask_dialog.dart';
 import '../../widgets/avatar.dart';
@@ -14,7 +13,7 @@ import '../../widgets/section_title.dart';
 import '../../widgets/icon_bubble.dart';
 import 'customer_detail_controller.dart';
 
-/// Customer ka page (design 02): upar card, RD accounts, passbook/SB/location, statement link.
+/// Customer ka page (design 02): upar card, RD accounts, passbook/SB, customer QR / mobile daalein, statement link.
 class CustomerDetailView extends GetView<CustomerDetailController> {
   const CustomerDetailView({super.key});
 
@@ -59,11 +58,11 @@ class CustomerDetailView extends GetView<CustomerDetailController> {
                         ),
                         const SizedBox(width: 10),
                       ],
-                      if (controller.entryAccounts.isNotEmpty)
+                      if (controller.canEntry)
                         Expanded(
                           child: FilledButton.icon(
                             key: const ValueKey('customer-entry'),
-                            onPressed: () => _startEntry(context),
+                            onPressed: controller.newEntry,
                             icon: const Icon(Icons.add),
                             label: const Text(S.addEntry),
                           ),
@@ -87,7 +86,7 @@ class CustomerDetailView extends GetView<CustomerDetailController> {
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(c.name, style: Theme.of(context).textTheme.headlineSmall),
-                  Text(c.mobileText, style: const TextStyle(color: AppColors.muted)),
+                  Text(c.hasMobile ? c.mobileText : S.mobileNone, style: const TextStyle(color: AppColors.muted)),
                 ]),
               ),
             ]),
@@ -97,6 +96,8 @@ class CustomerDetailView extends GetView<CustomerDetailController> {
               if (c.collectorName != null) StatusChip.warn(S.collectorChip(c.collectorName!)),
               StatusChip(S.rdCount(accounts.length)),
               if (c.loginEnabled) const StatusChip(S.loginOn),
+              if ((Fmt.toPaise(controller.claimsPending) ?? 0) > 0)
+                StatusChip.online(S.statementBaaki(Fmt.rupees(controller.claimsPending))),
             ]),
           ]),
         ),
@@ -105,13 +106,12 @@ class CustomerDetailView extends GetView<CustomerDetailController> {
       SectionTitle(
         '${S.rdAccounts} · ${Fmt.monthLabel(Fmt.todayIndia(), year: false)}',
         padding: const EdgeInsets.fromLTRB(2, 0, 0, 0),
-        action: controller.isAdmin
-            ? TextButton.icon(
-                key: const ValueKey('new-account'),
-                onPressed: controller.newAccount,
-                icon: const Icon(Icons.add),
-                label: const Text(S.newRd))
-            : null,
+        // collector bhi khata khol sakta hai (bina net bhi)
+        action: TextButton.icon(
+            key: const ValueKey('new-account'),
+            onPressed: controller.newAccount,
+            icon: const Icon(Icons.add),
+            label: const Text(S.newRd)),
       ),
       const SizedBox(height: 6),
       if (accounts.isEmpty) const EmptyState(text: S.noAccounts, icon: Icons.savings_outlined),
@@ -128,7 +128,7 @@ class CustomerDetailView extends GetView<CustomerDetailController> {
           _InfoRow(S.sbAccount, _sbText(c), Icons.account_balance_outlined, AppColors.sky),
           if (c.aadhaarLast4 != null)
             _InfoRow(S.aadhaar, S.aadhaarMasked(c.aadhaarLast4!), Icons.badge_outlined, AppColors.orange),
-          _locationRow(c),
+          _qrRow(context, c),
           if (controller.isAdmin && controller.payersLoaded.value) _payersRow(context),
           if (controller.isAdmin)
             ListTile(
@@ -151,32 +151,6 @@ class CustomerDetailView extends GetView<CustomerDetailController> {
     await controller.setPin(pin);
   }
 
-  Future<void> _startEntry(BuildContext context) async {
-    final list = controller.entryAccounts;
-    if (list.length == 1) return controller.newEntry(list.first);
-    final picked = await showModalBottomSheet<RdAccount>(
-      context: context,
-      showDragHandle: true,
-      builder: (c) => SafeArea(
-        child: ListView(shrinkWrap: true, children: [
-          const Padding(
-            padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
-            child: Text(S.pickAccount, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-          ),
-          for (final a in list)
-            ListTile(
-              title: Text('${a.qrCode} · ${Fmt.rupees(a.monthly)}${S.perMonth}'),
-              subtitle: Text(S.roz(Fmt.rupees(a.daily))),
-              trailing: a.baakiPaise > 0
-                  ? Text(S.baaki(Fmt.rupees(a.baaki)), style: const TextStyle(color: AppColors.dangerText))
-                  : null,
-              onTap: () => Navigator.pop(c, a),
-            ),
-        ]),
-      ),
-    );
-    if (picked != null) await controller.newEntry(picked);
-  }
 
   static String _sbText(Customer c) {
     if (c.sbStatus == null) return '—';
@@ -184,25 +158,31 @@ class CustomerDetailView extends GetView<CustomerDetailController> {
         .join(' · ');
   }
 
-  Widget _locationRow(Customer c) => ListTile(
-        leading: const IconBubble(Icons.home_outlined, AppColors.emerald, size: 36),
-        title: const Text(S.homeLocation),
-        isThreeLine: true,
-        // number (lat/lng) dikhane ka fayda nahi: sirf "save hai" + kis kaam ki hai
-        subtitle: Text('${c.hasLocation ? S.locationIsSaved : S.locationNone}\n${S.locationHelp}'),
-        trailing: !controller.canSaveLocation
-            ? const Icon(Icons.check_circle, color: AppColors.successText)
-            : controller.savingLocation.value
+  /// Customer ka EK QR (saare khaton ka). Mobile nahi => QR nahi; "Mobile daalein" (khaali ho tabhi).
+  Widget _qrRow(BuildContext context, Customer c) => ListTile(
+        key: const ValueKey('customer-qr'),
+        leading: const IconBubble(Icons.qr_code_2, AppColors.indigo, size: 36),
+        title: const Text(S.customerQr),
+        subtitle: Text(c.hasMobile ? (c.qrCode.isEmpty ? S.qrAfterSync : c.qrCode) : S.qrNoMobile),
+        trailing: c.hasMobile
+            ? const Icon(Icons.chevron_right)
+            : controller.savingMobile.value
                 ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator.adaptive(strokeWidth: 2.5))
                 : TextButton(
-                    key: const ValueKey('save-location'),
-                    onPressed: () async {
-                      if (c.hasLocation && !await confirmDialog(Get.context!, S.locationConfirmChange)) return;
-                      controller.saveLocation();
-                    },
-                    child: Text(c.hasLocation ? S.locationChange : S.locationSave),
+                    key: const ValueKey('add-mobile'),
+                    onPressed: () => _askMobile(context),
+                    child: const Text(S.addMobile),
                   ),
+        onTap: c.hasMobile && !c.localOnly ? controller.openQr : null,
       );
+
+  Future<void> _askMobile(BuildContext context) async {
+    final m = await askText(context, S.addMobile, hint: S.mobileHint, minLength: 10, phone: true);
+    if (m == null) return;
+    final digits = m.replaceAll(RegExp(r'\D'), '');
+    if (digits.length != 10) return toast(S.mobileInvalid);
+    await controller.setMobile(digits);
+  }
 
   Widget _payersRow(BuildContext context) {
     final p = controller.payers;

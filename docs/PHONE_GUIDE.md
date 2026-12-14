@@ -162,7 +162,7 @@ Har line ke aage ✅ / ❌ likho. ❌ ho to Part 7 ke tareeke se mujhe batao.
 | 4 | Airplane mode off | Thodi der me "Sab sync", server par 3 hi entry (double nahi) | |
 | 5 | Airplane mode me entry → app poori band → net on → app kholo | Entry sync ho jaye | |
 | 6 | Naya customer → **Aadhaar scan** | Camera seedha khule, naam + aakhri 4 number bhar jayein | |
-| 7 | Customer page → **Location save** (bahar khade hokar) | Location save, permission ek baar maange | |
+| 7 | Bina mobile wala customer → **Mobile daalein** | Mobile save ho, customer ka QR ban jaye | |
 | 8 | Raseed → **WhatsApp bhejo** | WhatsApp khule, message bhara ho | |
 | 9 | Message tab → SMS wala message bhejo | SMS app khule | |
 | 10 | QR card → Share | QR image share ho | |

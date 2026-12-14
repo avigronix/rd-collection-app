@@ -4,6 +4,7 @@ Niyam: logic/post_office.py."""
 import csv
 import io
 from datetime import date, timedelta
+from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
@@ -13,11 +14,11 @@ from app import crud
 from app.auth import require_role
 from app.db import get_db
 from app.logic import messages, post_office as po
-from app.logic.allocation import BAND, account_summaries, rupees
+from app.logic.allocation import BAND, account_label, account_summaries, rupees
 from app.logic.dates import add_months, today_india
 from app.models import Customer, PoSchedule, PoScheduleItem, RdAccount, User
 from app.schemas import (DepositIn, DepositOut, MessageOut, OkOut, Page, PageParams, PoClosingRow, PoMessageIn,
-                         PoReadyOut, PoShortRow, PoWarningRow)
+                         PoReadyOut, PoShortRow, PoWarningRow, SplitIn, SplitOut, SplitRow)
 from app.routers.messages import messages_out
 
 router = APIRouter(prefix="/api/post-office", tags=["post office"])
@@ -31,6 +32,11 @@ def chosen_accounts(db: Session, post_office: str | None) -> tuple[list[RdAccoun
     names = {c.id: c.name for c in crud.list_all(db, Customer, filters={"id": {a.customer_id for a in accounts}},
                                                  only_active=False)}
     return accounts, names
+
+
+def po_name(account: RdAccount, names: dict[int, str]) -> str:
+    """Post Office ki list me naam: khata-dharak (PO me jiske naam), warna customer ka naam."""
+    return account.holder_name or names.get(account.customer_id, "")
 
 
 def page_of(rows: list, p: PageParams) -> dict:
@@ -62,7 +68,7 @@ def ready(post_office: str | None = Query(None, description="Post office ke naam
             missing += 1
             continue
         n = len(s["ready_months"])
-        rows.append({"rd_account_id": a.id, "customer_name": names.get(a.customer_id, ""), "qr_code": a.qr_code,
+        rows.append({"rd_account_id": a.id, "customer_name": po_name(a, names), "qr_code": account_label(a),
                      "po_account_no": a.po_account_no, "aslaas_no": a.aslaas_no,
                      "post_office_name": a.post_office_name, "from_month": po.ym(s["ready_months"][0]),
                      "months_count": n, "amount": a.monthly_amount * n, "default_fee": s["default_fee"]})
@@ -86,7 +92,7 @@ def short(post_office: str | None = None, p: PageParams = Depends(), admin: User
     sabse purana mahina pehle)."""
     accounts, names = chosen_accounts(db, post_office)
     states = po.po_states(db, accounts)
-    rows = [{"rd_account_id": a.id, "customer_name": names.get(a.customer_id, ""), "qr_code": a.qr_code,
+    rows = [{"rd_account_id": a.id, "customer_name": po_name(a, names), "qr_code": account_label(a),
              "po_account_no": a.po_account_no, "month": po.ym(s["short"]["month"]),
              "collected": s["short"]["collected"], "short": s["short"]["short"]}
             for a in accounts if (s := states[a.id])["short"]]
@@ -103,7 +109,7 @@ def warnings(p: PageParams = Depends(), admin: User = Depends(admin_only), db: S
     for a in accounts:
         n = states[a.id]["late_streak"]
         if n >= po.LATE_WARNING:
-            rows.append({"rd_account_id": a.id, "customer_name": names.get(a.customer_id, ""), "qr_code": a.qr_code,
+            rows.append({"rd_account_id": a.id, "customer_name": po_name(a, names), "qr_code": account_label(a),
                          "po_account_no": a.po_account_no, "late_streak": n,
                          "message": f"Lagatar {n} mahine late — agle mahine khata band ho sakta hai"})
     rows.sort(key=lambda r: (-r["late_streak"], r["customer_name"]))
@@ -126,10 +132,76 @@ def closing(p: PageParams = Depends(), admin: User = Depends(admin_only), db: Se
         elif done >= po.CLOSE_AFTER:
             reason = "3 saal poore — band karwa sakte hain"
         if reason:
-            rows.append({"rd_account_id": a.id, "customer_name": names.get(a.customer_id, ""), "qr_code": a.qr_code,
+            rows.append({"rd_account_id": a.id, "customer_name": po_name(a, names), "qr_code": account_label(a),
                          "po_account_no": a.po_account_no, "installments_done": summaries[a.id]["installments_done"],
                          "maturity_date": a.maturity_date, "reason": reason})
     return page_of(rows, p)
+
+
+# ---------------------------------------------------------------- split (₹20,000 ke group, Agent Portal ke liye)
+
+
+@router.get("/split-list", response_model=Page[SplitRow])
+def split_list(p: PageParams = Depends(), admin: User = Depends(admin_only), db: Session = Depends(get_db)):
+    """Split ke liye saare chalu khate (PO no. wale), PO no. ke kram me. Har khate ki agli jama baaki kisht se
+    pichhle mahine tak kitne mahine (sujhav). overdue = due date is mahine se pehle ki (mahine badal sakte hain).
+    Jinki pichhle mahine tak ki kisht jama ho chuki (ya advance) wo nahi aate."""
+    on = today_india()
+    accounts, names = chosen_accounts(db, None)
+    states = po.po_states(db, accounts, on)
+    rows = []
+    for a in sorted(accounts, key=by_po_no):
+        s = states[a.id]
+        if not a.po_account_no or not s["next_month"]:
+            continue
+        months = po.split_months(s["next_month"], on)
+        if months < 1:
+            continue  # pichhle mahine tak sab jama (advance nahi)
+        rows.append({"rd_account_id": a.id, "customer_name": po_name(a, names),
+                     "po_account_no": a.po_account_no, "aslaas_no": a.aslaas_no, "monthly_amount": a.monthly_amount,
+                     "from_month": po.ym(s["next_month"]), "months": months, "overdue": months > 1})
+    return page_of(rows, p)
+
+
+@router.post("/split", response_model=SplitOut)
+def split(body: SplitIn, admin: User = Depends(admin_only), db: Session = Depends(get_db)):
+    """'Split karo': chune khate (mahine ke saath) => kam se kam group, har group ka muldhan (mahine x kisht)
+    ₹20,000 tak; default fee upar ja sakti hai. Kuch save nahi hota — portal par ref no. milne ke baad har
+    group /deposit se "Jama" karein. Ek hi khate ka muldhan ₹20,000 se zyada => 400 (mahine kam karein)."""
+    on = body.on or today_india()
+    if len({i.rd_account_id for i in body.items}) != len(body.items):
+        raise HTTPException(400, "Ek khata ek hi baar chunein")
+    accounts = {a.id: a for a in crud.list_all(db, RdAccount, filters={"id": {i.rd_account_id for i in body.items}})}
+    names = {c.id: c.name for c in crud.list_all(db, Customer, filters={"id": {a.customer_id for a in accounts.values()}},
+                                                 only_active=False)}
+    deposited = po.deposited_months(db, list(accounts))
+    items, too_big = [], []
+    for i in body.items:
+        a = accounts.get(i.rd_account_id)
+        if a is None or a.status in BAND or not a.po_account_no:
+            raise HTTPException(400, f"Khata {i.rd_account_id}: band hai ya PO no. nahi")
+        left = [m for m in po.instalment_months(a) if m not in deposited.get(a.id, set())]
+        if len(left) < i.months:
+            raise HTTPException(400, f"{account_label(a)}: sirf {len(left)} kisht jama ke liye baaki hain")
+        months = left[:i.months]
+        amount = a.monthly_amount * i.months
+        if amount > po.SPLIT_LIMIT:
+            too_big.append(f"{po_name(a, names)} ({a.po_account_no}) {rupees(amount)}")
+        items.append({"rd_account_id": a.id, "customer_name": po_name(a, names),
+                      "po_account_no": a.po_account_no, "aslaas_no": a.aslaas_no, "from_month": po.ym(months[0]),
+                      "months": i.months, "amount": amount,
+                      "default_fee": po.default_fee(a.monthly_amount, months, on)})
+    if too_big:
+        raise HTTPException(400, f"In khaton ka muldhan {rupees(po.SPLIT_LIMIT)} se zyada hai — mahine kam karein: "
+                                 + "; ".join(too_big))
+    groups = []
+    for n, rows in enumerate(po.split_groups(items, po.SPLIT_LIMIT), start=1):
+        rows.sort(key=lambda r: r["po_account_no"])
+        amount = sum((r["amount"] for r in rows), Decimal("0"))
+        fee = sum((r["default_fee"] for r in rows), Decimal("0"))
+        groups.append({"no": n, "items": rows, "amount": amount, "default_fee": fee, "total": amount + fee})
+    return {"groups": groups, "limit": po.SPLIT_LIMIT, "total_amount": sum((g["amount"] for g in groups), 0),
+            "total_fee": sum((g["default_fee"] for g in groups), 0)}
 
 
 # ---------------------------------------------------------------- jama (deposit)
@@ -148,7 +220,7 @@ def deposit_out(db: Session, schedule: PoSchedule, with_items: bool = True) -> d
         data["items"] = [{"rd_account_id": i.rd_account_id, "from_month": i.from_month,
                           "months_count": i.months_count, "amount": i.amount, "default_fee": i.default_fee,
                           "po_account_no": accounts[i.rd_account_id].po_account_no,
-                          "customer_name": names.get(accounts[i.rd_account_id].customer_id)} for i in items]
+                          "customer_name": po_name(accounts[i.rd_account_id], names)} for i in items]
     return data
 
 
@@ -170,15 +242,15 @@ def deposit(body: DepositIn, admin: User = Depends(admin_only), db: Session = De
         if a is None:
             raise HTTPException(404, f"Account {item.rd_account_id} nahi mila")
         if a.status in BAND:
-            raise HTTPException(400, f"{a.qr_code}: khata band hai")
+            raise HTTPException(400, f"{account_label(a)}: khata band hai")
         if not a.po_account_no:
-            raise HTTPException(400, f"{a.qr_code}: PO account no. baaki hai — pehle daalein")
+            raise HTTPException(400, f"{account_label(a)}: PO account no. baaki hai — pehle daalein")
         left = [m for m in po.instalment_months(a) if m not in deposited.get(a.id, set())]
         if len(left) < item.months_count:
-            raise HTTPException(400, f"{a.qr_code}: sirf {len(left)} kisht jama ke liye baaki hain")
+            raise HTTPException(400, f"{account_label(a)}: sirf {len(left)} kisht jama ke liye baaki hain")
         months = left[:item.months_count]
         if months != [add_months(months[0], i) for i in range(len(months))]:
-            raise HTTPException(400, f"{a.qr_code}: kisht kram se hi jama hoti hain")
+            raise HTTPException(400, f"{account_label(a)}: kisht kram se hi jama hoti hain")
         fee = item.default_fee if item.default_fee is not None else po.default_fee(a.monthly_amount, months, on)
         plan.append((a, months, fee))
 

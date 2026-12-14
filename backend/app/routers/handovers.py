@@ -82,7 +82,9 @@ def list_handovers(
 
 @router.post("", response_model=HandoverOut, status_code=201)
 def new_handover(body: HandoverIn, user: User = Depends(staff), db: Session = Depends(get_db)):
-    """Vasuli wala: 'Handover maango' (admin confirm karega). Admin: collector_id do => seedha 'mila' (confirmed)."""
+    """Collector: 'Handover maango' (admin confirm karega). Admin: collector_id do => seedha "Cash mil gaya"
+    (confirmed). amount = collector ke paas kitna hona chahiye, received_amount = asal me kitna mila (kam => farak
+    laal). Iske baad collector us din tak ki entry nahi badal sakta."""
     if body.amount <= 0:
         raise HTTPException(400, "Amount 0 se zyada ho")
     data = {"amount": body.amount, "note": body.note, "given_on": today_india()}
@@ -92,7 +94,10 @@ def new_handover(body: HandoverIn, user: User = Depends(staff), db: Session = De
         collector = crud.get(db, User, body.collector_id) if body.collector_id else None
         if collector is None or collector.role != "collector":
             raise HTTPException(400, "Collector chuniye")
-        data.update(collector_id=collector.id, status="confirmed", received_amount=body.amount,
+        got = body.received_amount if body.received_amount is not None else body.amount
+        if got < 0:
+            raise HTTPException(400, "Mila amount 0 ya zyada ho")
+        data.update(collector_id=collector.id, status="confirmed", received_amount=got,
                     acted_by=user.id, acted_at=now_utc())
     h = crud.create(db, Handover, data, commit=False)
     crud.add_audit(db, user_id=user.id, table_name="handovers", row_id=h.id, action="create",

@@ -10,7 +10,6 @@ import '../../services/api_client.dart';
 import '../../services/api_service.dart';
 import '../../services/auth_service.dart';
 import '../../services/local_db.dart';
-import '../../services/location_service.dart';
 import '../../services/sync_service.dart';
 import '../../widgets/states.dart';
 
@@ -23,7 +22,7 @@ class CustomerDetailController extends GetxController {
   final payers = <Map<String, dynamic>>[].obs;
   final payersLoaded = false.obs;
   final error = ''.obs;
-  final savingLocation = false.obs;
+  final savingMobile = false.obs;
   final sharing = false.obs;
 
   ApiService get _api => Get.find<ApiService>();
@@ -31,8 +30,8 @@ class CustomerDetailController extends GetxController {
   SyncService get _sync => Get.find<SyncService>();
   bool get isAdmin => Get.find<AuthService>().user.value?.isAdmin ?? false;
 
-  /// Vasuli wala location sirf ek baar (khaali ho tab); admin hamesha badal sakta hai.
-  bool get canSaveLocation => isAdmin || !(customer.value?.hasLocation ?? true);
+  /// "Statement baaki": collector ne "Online diya" bataya, bank statement me abhi nahi aaya (baaki kam nahi hota).
+  String get claimsPending => '${customer.value?.json['claims_pending'] ?? '0'}';
 
   @override
   void onInit() {
@@ -54,6 +53,7 @@ class CustomerDetailController extends GetxController {
 
   /// Net hai to taaza data; nahi hai to phone wala hi dikhta rahe (galti sirf tab jab phone me bhi kuch nahi).
   Future<void> refreshFromServer() async {
+    if (id < 0) return; // phone par bana, abhi server par nahi (sync ke baad aayega)
     try {
       await _sync.saveCustomer(await _api.getCustomer(id));
       error.value = '';
@@ -88,35 +88,31 @@ class CustomerDetailController extends GetxController {
     }
   }
 
-  /// GPS lo => server; net nahi => outbox (sync par jayegi). GPS na mile to saaf sandesh.
-  Future<void> saveLocation() async {
-    if (savingLocation.value) return;
-    savingLocation.value = true;
+  /// Mobile baad me (sirf jab khaali ho; isi se QR banta hai). Net => server; nahi => outbox (sync par).
+  Future<void> setMobile(String mobile) async {
+    if (savingMobile.value) return;
+    savingMobile.value = true;
     try {
-      final fix = await LocationService.getFix(timeout: const Duration(seconds: 15));
-      if (fix == null) {
-        toast(S.locationNoFix);
-        return;
-      }
+      final c = customer.value!;
       try {
-        await _sync.saveCustomer(await _api.saveLocation(id, fix.lat, fix.lng));
-        toast(S.locationSaved);
+        if (c.localOnly) throw const AppError(''); // server par abhi bana hi nahi => sync se
+        await _sync.saveCustomer(await _api.setCustomerMobile(id, mobile));
+        toast(S.mobileSaved);
       } on AppError catch (e) {
-        if (!e.isOffline) {
-          toast(e.message);
-          return;
-        }
-        await _db.outboxAdd(const Uuid().v4(), 'customer_location', {'customer_id': id, 'lat': fix.lat, 'lng': fix.lng});
-        final c = customer.value!;
-        await _db.insert('customers', Customer.fromJson({...c.json, 'home_lat': fix.lat, 'home_lng': fix.lng}).toDb());
+        if (!e.isOffline) return toast(e.message);
+        await _db.outboxAdd(const Uuid().v4(), 'customer_mobile',
+            {if (c.localOnly) 'customer_client_id': c.clientId else 'customer_id': id, 'mobile': mobile});
+        await _db.insert('customers', Customer.fromJson({...c.json, 'mobile': mobile}).toDb());
         await _sync.refreshPending();
-        toast(S.locationQueued);
+        toast(S.mobileQueued);
       }
       await _readLocal();
     } finally {
-      savingLocation.value = false;
+      savingMobile.value = false;
     }
   }
+
+  Future<void> openQr() => Get.toNamed(Routes.qr(id))!;
 
   /// Bina login khata dekhne ka link (WhatsApp/SMS par bhejne ke liye).
   /// newLink=true => naya link, purana band (galat haath me chala gaya ho to).
@@ -152,11 +148,11 @@ class CustomerDetailController extends GetxController {
     await load();
   }
 
-  /// "+ Entry": ek account => seedha; kai => chuno (vasuli wale ko band account nahi dikhte).
-  List<RdAccount> get entryAccounts => isAdmin ? accounts : accounts.where((a) => !a.isBand).toList();
+  /// "+ Entry": customer ki entry (saare khaton me apne aap). Collector: koi chalu khata ho tabhi.
+  bool get canEntry => isAdmin ? accounts.isNotEmpty : accounts.any((a) => !a.isBand);
 
-  Future<void> newEntry(RdAccount a) async {
-    await Get.toNamed(Routes.entryFor(a.id));
+  Future<void> newEntry() async {
+    await Get.toNamed(Routes.entryFor(id));
     await _readLocal();
   }
 

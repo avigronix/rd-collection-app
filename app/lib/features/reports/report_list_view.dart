@@ -18,6 +18,7 @@ class ReportListView extends GetView<ReportListController> {
     'growth': S.growthReport,
     'khata': S.khataReport,
     'audit': S.auditLog,
+    'new-accounts': S.newAccountsMonth,
   };
 
   String get _title => _titles[controller.kind] ?? S.reportTitle;
@@ -55,9 +56,9 @@ class ReportListView extends GetView<ReportListController> {
 
   Widget _row(Map<String, dynamic> r) => switch (controller.kind) {
         'baaki' => ListTile(
-            title: Text('${r['customer_name']} · ${r['qr_code']}'),
+            title: Text([r['customer_name'], ?r['qr_code']].join(' · ')),
             subtitle: Text([
-              r['mobile'],
+              ?r['mobile'],
               if ((r['late_streak'] as int? ?? 0) > 0) S.lateStreak(r['late_streak'] as int),
             ].join(' · ')),
             trailing: Text(S.baaki(Fmt.rupees(r['baaki'].toString())),
@@ -75,15 +76,25 @@ class ReportListView extends GetView<ReportListController> {
             trailing: Text(Fmt.rupees(r['monthly_target'].toString()), style: const TextStyle(fontWeight: FontWeight.w700)),
           ),
         'khata' => ListTile(
-            title: Text('${r['customer_name']} · ${r['qr_code']}'),
+            title: Text([r['customer_name'], ?r['qr_code']].join(' · ')),
             subtitle: Text([
-              r['mobile'],
+              ?r['mobile'],
               if (r['po_account_no'] != null) 'RD ${r['po_account_no']}',
               if (r['sb_account_no'] != null) 'SB ${r['sb_account_no']}',
             ].join(' · ')),
             trailing: (r['missing'] as List).isEmpty
                 ? const StatusChip.success(S.khataOpened)
                 : StatusChip.danger(S.khataMissing((r['missing'] as List).join(' + '))),
+            onTap: () => controller.openCustomer(r['customer_id'] as int),
+          ),
+        'new-accounts' => ListTile(
+            title: Text('${r['customer_name']} · ${r['label']}'),
+            subtitle: Text([
+              S.openedOn(Fmt.date(r['opening_date'])),
+              if (r['created_by_name'] != null) S.openedBy('${r['created_by_name']}'),
+            ].join(' · ')),
+            trailing: Text('${Fmt.rupees(r['monthly_amount'].toString())}${S.perMonth}',
+                style: const TextStyle(fontWeight: FontWeight.w700)),
             onTap: () => controller.openCustomer(r['customer_id'] as int),
           ),
         _ => ListTile(

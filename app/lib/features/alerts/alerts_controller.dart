@@ -14,5 +14,5 @@ class AlertsController extends GetxController {
     list.load();
   }
 
-  void openAccount(int id) => Get.toNamed(Routes.account(id));
+  void openCustomer(int? id) => id == null ? null : Get.toNamed(Routes.customer(id));
 }

@@ -1,4 +1,5 @@
 import 'package:get/get.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../core/formatters.dart';
 import '../../core/routes.dart';
@@ -8,10 +9,14 @@ import '../../models/customer.dart';
 import '../../services/aadhaar_scan_service.dart';
 import '../../services/api_client.dart';
 import '../../services/api_service.dart';
+import '../../services/auth_service.dart';
+import '../../services/local_db.dart';
 import '../../services/sync_service.dart';
 import '../../widgets/states.dart';
 
-/// Naya customer / customer badlo (admin, net chahiye). Aadhaar scan se naam + aakhri 4 digit.
+/// Naya customer / customer badlo. Admin: sab (net chahiye). Collector: sirf naya customer (apna hi) —
+/// net na ho to phone me banta hai (id minus me, client_id se pehchaan) aur sync par server par jata hai.
+/// Mobile zaroori nahi (baad me daal sakte hain; QR mobile se banta hai). Aadhaar scan se naam + aakhri 4.
 class CustomerFormController extends GetxController {
   final int? id = int.tryParse(Get.parameters['id'] ?? '');
   bool get isEdit => id != null;
@@ -39,6 +44,8 @@ class CustomerFormController extends GetxController {
   final fieldErrors = <String, String>{}.obs;
 
   ApiService get _api => Get.find<ApiService>();
+  LocalDb get _db => Get.find<LocalDb>();
+  bool get isAdmin => Get.find<AuthService>().user.value?.isAdmin ?? false;
 
   @override
   void onInit() {
@@ -48,6 +55,10 @@ class CustomerFormController extends GetxController {
 
   Future<void> load() async {
     error.value = '';
+    if (!isAdmin) {
+      ready.value = true; // collector: customer apne aap usi ka
+      return;
+    }
     try {
       final page = await _api.getUsers(role: 'collector');
       collectors.assignAll((page['items'] as List)
@@ -119,7 +130,8 @@ class CustomerFormController extends GetxController {
   bool _validate() {
     final errs = <String, String>{};
     if (name.text.trim().length < 2) errs['name'] = S.nameShort;
-    if (!RegExp(r'^\d{10}$').hasMatch(mobile.text.trim())) errs['mobile'] = S.mobileWrong;
+    final m = mobile.text.trim();
+    if (m.isNotEmpty && !RegExp(r'^\d{10}$').hasMatch(m)) errs['mobile'] = S.mobileWrong;
     final a4 = aadhaar4.text.trim();
     if (a4.isNotEmpty && !RegExp(r'^\d{4}$').hasMatch(a4)) errs['aadhaar'] = S.aadhaarWrong;
     fieldErrors.assignAll(errs);
@@ -130,11 +142,11 @@ class CustomerFormController extends GetxController {
 
   Map<String, dynamic> get body => {
         'name': name.text.trim(),
-        'mobile': mobile.text.trim(),
+        'mobile': _text(mobile),
         'dob': dob.value == null ? null : Fmt.apiDate(dob.value!),
         'address': _text(address),
         'aadhaar_last4': _text(aadhaar4),
-        'collector_id': collectorId.value,
+        if (isAdmin) 'collector_id': collectorId.value,
         'message_channel': channel.value,
         'rd_passbook_with': passbookWith.value,
         'sb_status': sbStatus.value,
@@ -148,7 +160,13 @@ class CustomerFormController extends GetxController {
     saving.value = true;
     error.value = '';
     try {
-      final saved = isEdit ? await _api.updateCustomer(id!, body) : await _api.createCustomer(body);
+      final Map<String, dynamic> saved;
+      try {
+        saved = isEdit ? await _api.updateCustomer(id!, body) : await _api.createCustomer(body);
+      } on AppError catch (e) {
+        if (!e.isOffline || isEdit) rethrow;
+        return await _saveOffline();
+      }
       await Get.find<SyncService>().saveCustomer(saved);
       Get.find<SyncService>().changed.value++;
       toast(S.customerSaved);
@@ -162,6 +180,27 @@ class CustomerFormController extends GetxController {
     } finally {
       saving.value = false;
     }
+  }
+
+  /// Bina net: phone me customer (id minus me) + outbox 'customer'. Same client_id => server par ek hi.
+  Future<void> _saveOffline() async {
+    final clientId = const Uuid().v4();
+    final localId = -DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    final me = Get.find<AuthService>().user.value;
+    await _db.outboxAdd(clientId, 'customer', {...body, 'accounts': <Object>[]});
+    await _db.insert('customers', Customer({
+      ...body,
+      'id': localId,
+      'client_id': clientId,
+      'collector_id': me?.id,
+      'collector_name': me?.name,
+      'active': true,
+    }).toDb());
+    final sync = Get.find<SyncService>();
+    await sync.refreshPending();
+    sync.changed.value++;
+    toast(S.savedOnPhone);
+    Get.offNamed(Routes.customer(localId));
   }
 
   @override

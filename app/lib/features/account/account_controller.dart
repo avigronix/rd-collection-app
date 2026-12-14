@@ -23,6 +23,7 @@ class AccountController extends GetxController {
 
   final account = Rxn<RdAccount>();
   final customer = Rxn<Customer>();
+  final holders = <String>[].obs; // parivaar: customer ke khaton ke khata-dharak (entry badlo me "kisne diya")
   final error = ''.obs;
 
   final month = Fmt.todayIndia().obs; // mahine ka koi bhi din
@@ -93,6 +94,10 @@ class AccountController extends GetxController {
     if (a != null) {
       final c = await _db.query('customers', where: 'id = ?', args: [a.customerId]);
       customer.value = c.isEmpty ? null : Customer.fromDb(c.first);
+      final accs = await _db.query('rd_accounts', where: 'customer_id = ?', args: [a.customerId]);
+      final head = (customer.value?.name ?? '').toLowerCase();
+      final names = accs.map((r) => (RdAccount.fromDb(r).holderName ?? '').trim());
+      holders.assignAll({for (final n in names) if (n.isNotEmpty && n.toLowerCase() != head) n});
     }
     await loadEntries();
   }
@@ -158,7 +163,7 @@ class AccountController extends GetxController {
       Fmt.rupees(d['paid']),
       ((d['received_on'] as List?) ?? const []).map(Fmt.date).join(', ')));
 
-  // ---------------------------------------------------------------- entries (phone ki, 3 mahine)
+  // ---------------------------------------------------------------- entries (customer ki, phone me 3 mahine)
 
   Future<void> loadEntries({bool more = false}) async {
     if (isCustomer) {
@@ -169,9 +174,10 @@ class AccountController extends GetxController {
       hasMoreEntries.value = page['has_next'] == true;
       return;
     }
+    // entry customer ki hoti hai (paisa uske saare khaton me) — isliye customer ki saari entries
     final rows = await _db.query('payments',
-        where: 'rd_account_id = ?',
-        args: [id],
+        where: 'customer_id = ? OR rd_account_id = ?',
+        args: [account.value?.customerId ?? -1, id],
         orderBy: 'synced ASC, received_on DESC, id DESC', // sync baaki wali sabse upar
         limit: Config.pageSize + 1,
         offset: more ? entries.length : 0);
@@ -182,42 +188,48 @@ class AccountController extends GetxController {
 
   // ---------------------------------------------------------------- actions
 
-  Future<void> openQr() => Get.toNamed(Routes.qr(id), arguments: isCustomer
-      ? {'account': account.value?.json, 'name': customer.value?.name}
+  Future<void> openQr() => Get.toNamed(Routes.qr(account.value?.customerId ?? 0), arguments: isCustomer
+      ? {'name': customer.value?.name, 'daily': account.value?.daily}
       : null)!;
 
   // ---------------------------------------------------------------- entry badlo (admin; collector apni) / hatao (admin)
 
   final changing = false.obs;
 
-  /// body: amount (+ received_on, mode — sirf admin) + reason.
-  /// Returns: null = ho gaya / galti (toast); text = "zyada paisa" — "Theek hai" bole to confirmExtra.
-  Future<String?> editEntry(Payment p, Map<String, dynamic> body, {bool confirmExtra = false}) =>
-      _change(() async {
-        final r = await _api.editPayment(p.json['id'] as int, {...body, 'confirm_extra': confirmExtra});
+  /// body: amount (+ received_on, mode — sirf admin) + reason (dropdown). Paisa kabhi mana nahi (purane din pehle).
+  Future<void> editEntry(Payment p, Map<String, dynamic> body) => _change(() async {
+        final r = await _api.editPayment(p.json['id'] as int, body);
         await _db.insert('payments', Payment.fromJson(r).toDb());
         toast(S.entryChanged);
       });
 
-  Future<String?> deleteEntry(Payment p, String reason) => _change(() async {
+  Future<void> deleteEntry(Payment p, String reason) => _change(() async {
         await _api.deletePayment(p.json['id'] as int, reason);
         await _db.delete('payments', where: 'client_id = ?', args: [p.clientId]);
         toast(S.entryDeleted);
       });
 
-  Future<String?> _change(Future<void> Function() f) async {
-    if (changing.value) return null;
+  /// Entry ki poori history (kab, kisne, kya, kyun). Net chahiye; galti => toast + null.
+  Future<List<Map<String, dynamic>>?> history(Payment p) async {
+    try {
+      return await _api.paymentHistory(p.json['id'] as int);
+    } on AppError catch (e) {
+      toast(e.message);
+      return null;
+    }
+  }
+
+  Future<void> _change(Future<void> Function() f) async {
+    if (changing.value) return;
     changing.value = true;
     try {
       await f();
       await Get.find<SyncService>().saveAccount(await _api.getAccount(id)); // naya hisaab
       await _readLocal();
       loadMonth();
-      return null;
+      await loadEntries();
     } on AppError catch (e) {
-      if (e.status == 409) return e.message;
       toast(e.message);
-      return null;
     } finally {
       changing.value = false;
     }
@@ -240,7 +252,7 @@ class AccountController extends GetxController {
   }
 
   Future<void> newEntry() async {
-    await Get.toNamed(Routes.entryFor(id));
+    await Get.toNamed(Routes.entryFor(account.value!.customerId));
     await _readLocal();
     loadMonth();
   }

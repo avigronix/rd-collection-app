@@ -36,6 +36,8 @@ import '../features/pin/pin_controller.dart';
 import '../features/pin/pin_view.dart';
 import '../features/post_office/post_office_controller.dart';
 import '../features/post_office/post_office_view.dart';
+import '../features/po_split/po_split_controller.dart';
+import '../features/po_split/po_split_view.dart';
 import '../features/qr_card/qr_card_controller.dart';
 import '../features/qr_card/qr_card_view.dart';
 import '../features/receipt/receipt_controller.dart';
@@ -64,14 +66,15 @@ class Routes {
   static String accountFormNew(int customerId) => '$accountForm?customer_id=$customerId';
   static String accountFormEdit(int id) => '$accountForm?id=$id';
   static const qrCard = '/qr/:id';
-  static String qr(int accountId) => '/qr/$accountId';
+  static String qr(int customerId) => '/qr/$customerId'; // customer ka QR
 
-  static const entry = '/entry'; // ?account_id=
-  static String entryFor(int accountId) => '$entry?account_id=$accountId';
+  static const entry = '/entry'; // ?customer_id=
+  static String entryFor(int customerId) => '$entry?customer_id=$customerId';
   static const receipt = '/receipt';
 
   static const handovers = '/handovers'; // admin
   static const postOffice = '/post-office';
+  static const poSplit = '/post-office/split'; // ₹20,000 group
   static const reportList = '/report-list'; // ?kind=baaki|monthly|growth|khata|audit
   static String report(String kind) => '$reportList?kind=$kind';
   static const alerts = '/alerts';
@@ -153,6 +156,12 @@ class Routes {
       name: handovers,
       page: () => const HandoverView(),
       binding: BindingsBuilder.put(HandoverController.new),
+      middlewares: [AuthGuard(_admin)],
+    ),
+    GetPage(
+      name: poSplit,
+      page: () => const PoSplitView(),
+      binding: BindingsBuilder.put(PoSplitController.new),
       middlewares: [AuthGuard(_admin)],
     ),
     GetPage(

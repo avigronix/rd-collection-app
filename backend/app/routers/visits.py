@@ -44,15 +44,15 @@ def create_visit(db: Session, user: User, body: VisitIn, device_id: str | None, 
         if account.customer_id != customer.id:
             raise HTTPException(400, "Ye account is customer ka nahi hai")
     if body.result == "online":
-        if body.rd_account_id is None or body.amount is None:
-            raise HTTPException(400, "Online ke liye account aur amount dono zaroori")
+        if body.amount is None:
+            raise HTTPException(400, "Online ke liye amount zaroori")
     elif body.amount:
         raise HTTPException(400, "'Nahi diya' me amount nahi hota")
 
     visit, _ = crud.upsert_by_client_id(db, Visit, {
         "client_id": body.client_id, "customer_id": customer.id, "rd_account_id": body.rd_account_id,
         "collector_id": user.id, "result": body.result, "amount": body.amount, "visit_on": visit_on,
-        "device_id": device_id, "device_time": body.device_time, "lat": body.lat, "lng": body.lng,
+        "device_id": device_id, "device_time": body.device_time,
         "note": body.note, "claim_status": "pending" if body.result == "online" else None,
         "flags": flags or None,
     }, commit=False)

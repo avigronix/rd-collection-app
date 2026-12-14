@@ -31,9 +31,14 @@ class Customer {
   /// List me mobile ke saath pata (pehli line) — gaon ab nahi rakhte.
   String get shortLine => [mobileText, if ((address ?? '').trim().isNotEmpty) address!.trim().split('\n').first]
       .join(' · ');
-  String? get homeLat => json['home_lat']?.toString();
-  String? get homeLng => json['home_lng']?.toString();
-  bool get hasLocation => homeLat != null && homeLng != null;
+  bool get hasMobile => mobile.length == 10;
+
+  /// Customer ka ek QR code (sab khaton ke liye). Mobile nahi => abhi QR nahi.
+  String get qrCode => json['qr_code'] as String? ?? '';
+
+  /// Phone par bina net bana customer: server id milne tak id ulta (minus) aur client_id se pehchaan.
+  String? get clientId => json['client_id']?.toString();
+  bool get localOnly => id < 0;
   String? get aadhaarLast4 => json['aadhaar_last4'] as String?;
   int? get collectorId => json['collector_id'] as int?;
   String? get collectorName => json['collector_name'] as String?;

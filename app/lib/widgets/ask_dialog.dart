@@ -4,7 +4,7 @@ import '../core/ui.dart';
 /// Ek khaana bhar ke "Theek hai": amount / wajah / note. Nahi dabaya => null.
 /// money=true => number keyboard. minLength => itna likhe bina "Theek hai" band.
 Future<String?> askText(BuildContext context, String title,
-    {String? hint, String initial = '', bool money = false, int minLength = 1, String? help, int maxLines = 1, bool secret = false}) {
+    {String? hint, String initial = '', bool money = false, int minLength = 1, String? help, int maxLines = 1, bool secret = false, bool phone = false}) {
   final c = TextEditingController(text: initial);
   return showAdaptiveDialog<String>(
     context: context,
@@ -21,7 +21,11 @@ Future<String?> askText(BuildContext context, String title,
               autofocus: true,
               maxLines: secret ? 1 : maxLines,
               obscureText: secret,
-              keyboardType: money ? const TextInputType.numberWithOptions(decimal: true) : TextInputType.text,
+              keyboardType: money
+                  ? const TextInputType.numberWithOptions(decimal: true)
+                  : phone
+                      ? TextInputType.phone
+                      : TextInputType.text,
               decoration: InputDecoration(hintText: hint, prefixText: money ? '₹ ' : null),
               onChanged: (_) => setState(() {}),
             ),

@@ -18,6 +18,7 @@ class S {
   static const loginTitle = 'Login';
   static const loginSubtitle = 'Apna mobile number daalein';
   static const mobile = 'Mobile number';
+  static const mobileOptional = 'Mobile number (baad me bhi daal sakte hain)';
   static const mobileHint = '10 digit';
   static const password = 'Password';
   static const pin = 'PIN (4 digit)';
@@ -115,16 +116,6 @@ class S {
   static String payersCount(int n) => '$n jude';
   static const statementLink = 'Statement link';
   static String shareLinkText(String name, String url) => '$name ji, aapka RD khata yahan dekhein: $url';
-  static const homeLocation = 'Ghar ki location';
-  static const locationNone = 'Save nahi hai';
-  static const locationIsSaved = 'Save hai ✓';
-  static const locationHelp = 'Ghar par khade hokar save karein. Entry ghar se 500 m door hui to admin ko alert.';
-  static const locationSave = 'Location save karein';
-  static const locationChange = 'Location badlein';
-  static const locationSaved = 'Location save ho gayi';
-  static const locationQueued = 'Location phone me save — net aane par server par jayegi';
-  static const locationNoFix = 'GPS location nahi mili. Phone ki Location chalu karke, khuli jagah me dobara try karein';
-  static const locationConfirmChange = 'Purani location hat kar abhi ki jagah save hogi. Theek hai?';
   static const aadhaar = 'Aadhaar';
   static String aadhaarMasked(String last4) => 'XXXX XXXX $last4';
   static const notes = 'Note';
@@ -205,13 +196,20 @@ class S {
   static const daily = 'Roz ka amount (₹)';
   static const openingDate = 'Khulne ki tareekh';
   static const maturityDate = 'Maturity tareekh';
-  static const maturityAuto = 'Khaali = khulne se 5 saal';
+  static const maturityAuto = 'Khulne ki date chunte hi 5 saal baad apne aap (badal sakte hain)';
   static const poAccountNo = 'PO account no. (12 digit)';
   static const aslaasNo = 'ASLAAS no.';
+  static const holderName = 'Khata-dharak ka naam';
+  static const paidByLabel = 'Paisa kisne diya';
+  static const paidBy = 'Diya';
+  static String paidByShort(String n) => 'Diya: $n';
+  static const holderHelp = 'Post Office me khata kisi aur ke naam ho (biwi, bhai...) tab likhein';
   static const postOfficeName = 'Post office ka naam';
-  static const oldAccountSwitch = 'Purana khata hai? (app se pehle khula)';
+  static const oldAccountSwitch = 'Post Office me pehle se kisht jama hai? (purana khata)';
   static const oldAccountSwitchInfo = 'Naya khata hai to ise band hi rehne dein';
-  static const oldInstallments = 'App se pehle kitni kisht Post Office me jama hui';
+  static const oldInstallments = 'Post Office me kitni kisht jama hai';
+  static const openingJama = 'Is mahine ab tak kitna jama (₹)';
+  static const openingJamaInfo = 'Chal rahe mahine me app se pehle jo paisa mila — utne din apne aap bhar jayenge';
   static const oldInstallmentsInfo = 'Ye mahine jama maane jayenge, inki entry app me nahi hogi';
   static String entryStartsFrom(String date) => 'App me entry $date se shuru hogi';
   static const oldMissing = 'Kitni kisht jama hui likhein (1 ya zyada)';
@@ -248,34 +246,68 @@ class S {
   static const khud = 'Khud';
   static const receivedOn = 'Paisa kab mila';
   static String todayDate(String d) => 'Aaj, $d';
-  static const periodLabel = 'KIS PERIOD KA PAISA';
-  static const periodAuto = 'Aaj';
-  static const periodDates = 'Date chuno';
-  static const periodFullMonth = 'Ye mahina';
-  static const periodMonth = 'Doosra mahina';
-  static const periodAutoHelp = 'Paisa apne aap lagega: pehle aaj ka din, phir pichhle baaki din (purane pehle), '
-      'phir aage ke din. Jaise ₹100 roz me 8 tarikh ko ₹800 mile aur 1–8 baaki the, to 1 se 8 tarikh sab jama.';
-  static const datesHelp = 'Din par tap karke chunein — kai din chun sakte hain. Dobara tap = hatao.';
-  static const datesUpToToday = '1 tarikh se aaj tak';
-  static const datesClear = 'Saaf karo';
-  static String datesPicked(int n) => '$n din chune';
-  static const advanceNote = 'Advance zyada se zyada agle mahine ke end tak';
-  static const pickDates = 'Din chuniye';
-  static const pickMonthLabel = 'Mahina chunein';
-  static const bandReason = 'Account band hai — entry ki wajah likhein';
-  static const bandNoEntry = 'Account band hai — entry nahi ho sakti';
+  static const customerQr = 'Customer ka QR (sab khaton ka)';
+  static const qrNoMobile = 'Mobile nahi — QR nahi bana. Mobile daalein';
+  static const qrAfterSync = 'QR sync ke baad banega';
+  static const addMobile = 'Mobile daalein';
+  static const mobileNone = 'Mobile nahi';
+  static const mobileInvalid = 'Mobile number 10 digit ka hona chahiye';
+  static const mobileSaved = 'Mobile save ho gaya — QR ban gaya';
+  static const mobileQueued = 'Mobile phone me save — net aane par server par jayega';
+  static const newAccountsMonth = 'Is mahine naye khate';
+  static String openedOn(String d) => 'Khula $d';
+  static String openedBy(String n) => 'Kholne wala: $n';
+  static const openedByHead = 'Kisne khola';
+  static const onlineAaj = 'ONLINE / STATEMENT';
+  static const statementJudaToday = 'Statement se juda (aaj)';
+  static const pehchaanBaakiAmt = 'Pehchaan baaki';
+  static const statementBaakiLabel = 'Statement baaki (collector ne bataya)';
+  static String nClaims(int n) => '$n claim';
+  static const collectorsToday = 'COLLECTOR — AAJ';
+  static String layaMila(String laya, String mila) => 'Laya $laya · Mila $mila';
+  static String farakAmt(String f) => 'Farak $f';
+  static String haathMe(String a) => 'Haath me $a';
+  static const cashMila = 'Cash mil gaya';
+  static String cashMilaTitle(String name) => '$name se cash mila';
+  static const cashMilaHelp = 'Jitna paisa haath me mila utna likhein (kam mila to farak laal dikhega)';
+  static const cashMilaDone = 'Cash mil gaya — save';
+  static const poSplit = '₹20,000 split (Agent Portal)';
+  static const poSplitShort = '20k split';
+  static const poSplitHelp = 'Sab khate chune hain — jinka paisa is baar nahi dena unka tick hatayein. '
+      'Purane (late) khate me mahine badal sakte hain. Har group ka muldhan ₹20,000 tak; default fee upar ja sakti hai.';
+  static String splitChosen(int n, String total) => '$n khate · muldhan $total';
+  static const splitDo = 'Split karo';
+  static String splitFrom(String m) => '$m se';
+  static const splitMonths = 'Mahine';
+  static String splitGroupTitle(int n) => 'Group $n';
+  static String splitGroupSummary(String muldhan, String fee, String total) => 'Muldhan $muldhan + fee $fee = $total';
+  static const splitRef = 'Ref no. daalein (jama ho gaya)';
+  static const splitRefSaved = 'Group jama ho gaya — ref save';
+  static String splitRefDone(String ref) => 'Jama ✓ Ref $ref';
+  static const excel = 'Excel';
+  static const syncFirstVisit = 'Naya customer pehle sync hone dein (net aane par)';
+  static const savedOnPhone = 'Phone me save — net aane par server par jayega';
+  static const needNetForEdit = 'Badalne ke liye net chahiye';
+  static String khateCount(int n) => n == 1 ? '1 khata' : '$n khate';
+  static const collectorTodayOnly = 'Collector ki entry hamesha aaj ki hoti hai';
+  static const ruleHelp = 'Paisa apne aap lagega: pehle sabse purane baaki din (sab khaton me, purana khata pehle), '
+      'phir aaj, phir aage ke din.';
+  static const calendarLive = 'CALENDAR (is entry ke baad)';
+  static const newDays = 'Bindu (•) wale din is entry se bhare';
+  static const partialTitle = 'ADHOORE DIN';
+  static String partialRow(String due, String paid, String baaki) => 'Jama karna $due · Hua $paid · Baaki $baaki';
+  static const bandReason = 'Customer ke saare khate band hain — entry ki wajah likhein';
+  static const bandNoEntry = 'Customer ke saare khate band hain — entry nahi ho sakti';
+  static const noAccountsEntry = 'Is customer ka koi khata nahi — pehle khata kholein';
+  static String extraWarn(String amount) => '$amount saari kisht se zyada hai — save hoga, admin ko alert jayega';
+  static const statementBaakiHelp = 'Online diya bataya — bank statement me aane par jama hoga';
+  static String statementBaaki(String amount) => 'Statement baaki $amount';
   static const noteLabel = 'Note (zaroori nahi)';
   static String saveAndSend(String channel) => 'Save + ${channel == 'sms' ? 'SMS' : 'WhatsApp'} bhejo';
   static const saveOnly = 'Sirf save karo';
   static const enterAmount = 'Amount daalein';
   static const reasonNeeded = 'Wajah likhein (kam se kam 3 akshar)';
-  static const previewLater = 'Net nahi — din ka hisaab sync ke baad server karega';
   static const previewGuess = 'Andaza (net nahi) — sync ke baad pakka';
-  static String overLimit(String amount, String date) => '$amount zyada hai. Advance sirf $date tak le sakte hain.';
-  static const overLimitConfirm =
-      'Ye paisa advance limit se zyada hai. Phir bhi save karein? Sync par admin ko alert jayega.';
-  static const extraConfirmTitle = 'Zyada paisa';
-  static const kishtPoori = 'Saari kisht poori — account maturity par hai';
 
   // raseed
   static const receiptTitle = 'Raseed';
@@ -379,8 +411,8 @@ class S {
   static const passwordHelp = 'Ye statement password se band hai';
   static const savePassword = 'Ye password yaad rakho';
   static const uploadDone = 'Statement ho gaya';
-  static const pickAccountTitle = 'Kis account me jodein?';
-  static const searchAccount = 'Naam, mobile ya QR code';
+  static const pickCustomerTitle = 'Kis customer me jodein?';
+  static const searchCustomerAny = 'Naam, mobile, QR code ya PO no.';
   static const allDays = 'Sab din';
   static String utr(String last) => 'UTR ...$last';
   static const noName = 'Naam nahi mila';
@@ -624,6 +656,28 @@ class S {
   static const entryChanged = 'Entry badal di — "Edited" dikhega';
   static const entryDeleted = 'Entry hata di';
   static const syncFirst = 'Pehle sync hone dein, phir badlein';
-  static const collectorEditHelp = 'Sirf amount badal sakte hain. Admin ko is din ka cash dene ke baad nahi badlega. '
-      'Admin ko pata chalega ki entry badli.';
+  static const collectorEditHelp = 'Sirf amount badal sakte hain, jitni baar chahein — jab tak admin ko is din ka '
+      'cash nahi diya. Admin ko pata chalega ki entry badli.';
+  // client ki di hui list (14-12-2026); aakhri = khud likhein
+  static const editReasons = [
+    'Customer ne call kiya',
+    'Galat amount likh gaya',
+    'Galat khate me entry',
+    'Do baar entry ho gayi',
+    'Cash/Online galat chuna',
+    'Bank statement se mila',
+    'Customer ki shikayat',
+    'Admin ko cash kam mila',
+    editReasonOther,
+  ];
+  static const editReasonOther = 'Anya (likhein)';
+  static const editReasonWrite = 'Wajah likhein';
+  static const entryHistory = 'Badlav (history)';
+  static const historyEmpty = 'Koi badlav nahi';
+  static String editedAt(String when) => 'Edited $when';
+  static const historyCreate = 'Entry bani';
+  static const historyUpdate = 'Badli';
+  static const historyDelete = 'Hatayi';
+  static String historyChange(String field, String from, String to) => '$field: $from → $to';
+  static const fieldNames = {'amount': 'Amount', 'mode': 'Cash/Online', 'received_on': 'Kab mila', 'collected_by': 'Collector', 'note': 'Note', 'paid_by_name': 'Kisne diya'};
 }

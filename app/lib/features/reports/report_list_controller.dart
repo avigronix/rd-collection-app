@@ -63,7 +63,14 @@ class ReportListController extends GetxController {
     return switch (kind) {
       'baaki' => (
           [S.name, S.mobileShort, S.codeShort, S.lateMonths, S.baakiHead],
-          [for (final r in rows) ['${r['customer_name']}', '${r['mobile']}', '${r['qr_code']}', '${r['late_streak']}', rs(r['baaki'])]],
+          [for (final r in rows) ['${r['customer_name']}', '${r['mobile'] ?? '-'}', '${r['qr_code'] ?? '-'}', '${r['late_streak']}', rs(r['baaki'])]],
+        ),
+      'new-accounts' => (
+          [S.name, S.codeShort, S.openingDate, S.monthly, S.openedByHead],
+          [
+            for (final r in rows)
+              ['${r['customer_name']}', '${r['label']}', Fmt.date(r['opening_date']), rs(r['monthly_amount']), '${r['created_by_name'] ?? '-'}'],
+          ],
         ),
       'monthly' => (
           [S.monthHead, S.cash, S.online, S.yog, S.expectedHead],
@@ -82,8 +89,8 @@ class ReportListController extends GetxController {
             for (final r in rows)
               [
                 '${r['customer_name']}',
-                '${r['mobile']}',
-                '${r['qr_code']}',
+                '${r['mobile'] ?? '-'}',
+                '${r['qr_code'] ?? '-'}',
                 '${r['po_account_no'] ?? '-'}',
                 '${r['sb_account_no'] ?? '-'}',
                 (r['missing'] as List).isEmpty ? '-' : (r['missing'] as List).join(', '),

@@ -1,6 +1,5 @@
 """Reports / analytics (admin). Har function chand grouped queries chalata hai — ~300 account ke liye kaafi tez.
 Dashboard paisa milne ki date (received_on) se ginta hai (root CLAUDE.md 4.2)."""
-import math
 from collections import defaultdict
 from datetime import date, timedelta
 from decimal import Decimal
@@ -12,18 +11,6 @@ from app import crud
 from app.logic.allocation import BAND, ZERO, account_dues, account_summaries
 from app.logic.dates import add_months, month_end, month_start
 from app.models import Customer, Payment, RdAccount, Visit
-
-FAR_METERS = 500  # ghar se itna door entry => "door ki entry"
-
-
-def meters(lat1, lng1, lat2, lng2) -> float:
-    """Do GPS points ki doori (meter)."""
-    r = 6371000
-    p1, p2 = math.radians(float(lat1)), math.radians(float(lat2))
-    dp, dl = p2 - p1, math.radians(float(lng2) - float(lng1))
-    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
-    return 2 * r * math.asin(math.sqrt(a))
-
 
 def money_by(db: Session, key, date_from: date, date_to: date, where: list | None = None) -> dict:
     """{key: {"cash", "online", "entries"}} paisa milne ki date se."""
@@ -79,7 +66,7 @@ def monthly(db: Session, months: int, today: date) -> list[dict]:
 
 
 def collector_report(db: Session, collector, date_from: date, date_to: date) -> dict:
-    """Ek vasuli wala: liya, expected, gaye/chhoote customer, time farak, door ki entries."""
+    """Ek collector: liya, expected, gaye/chhoote customer, time farak."""
     customers = crud.list_all(db, Customer, filters={"collector_id": collector.id})
     ids = [c.id for c in customers]
     accounts = crud.list_all(db, RdAccount, where=[RdAccount.customer_id.in_(ids)]) if ids else []
@@ -88,12 +75,6 @@ def collector_report(db: Session, collector, date_from: date, date_to: date) -> 
     visits = crud.list_all(db, Visit, filters={"collector_id": collector.id}, where=[
         Visit.visit_on >= date_from, Visit.visit_on <= date_to])
     visited = {p.customer_id for p in pays} | {v.customer_id for v in visits}
-    homes = {c.id: c for c in customers}
-    far = 0
-    for p in pays:
-        home = homes.get(p.customer_id)
-        if p.lat is not None and home and home.home_lat is not None:
-            far += meters(p.lat, p.lng, home.home_lat, home.home_lng) > FAR_METERS
     live = [a for a in accounts if a.status not in BAND]
     dues_list = all_dues(db, live)
     due_customers = {a.customer_id for a, dues in zip(live, dues_list)
@@ -107,12 +88,12 @@ def collector_report(db: Session, collector, date_from: date, date_to: date) -> 
         "missed": len(due_customers - visited),
         "online_claims": sum(1 for v in visits if v.result == "online"),
         "nahi_diya": sum(1 for v in visits if v.result == "nahi_diya"),
-        "time_farak": sum(1 for p in pays if "time_farak" in (p.flags or [])), "far_entries": far,
+        "time_farak": sum(1 for p in pays if "time_farak" in (p.flags or [])),
     }
 
 
 def collector_day(db: Session, collector, day: date) -> list[dict]:
-    """Ek din: har assigned customer — gaye ya chhoote, entry/visit, GPS doori (map ke liye)."""
+    """Ek din: har assigned customer — gaye ya chhoote, cash, baaki."""
     customers = crud.list_all(db, Customer, filters={"collector_id": collector.id}, order_by=Customer.name)
     ids = [c.id for c in customers]
     pays = defaultdict(list)
@@ -130,16 +111,9 @@ def collector_day(db: Session, collector, day: date) -> list[dict]:
     out = []
     for c in customers:
         ps, vs = pays.get(c.id, []), visits.get(c.id, [])
-        point = next(((x.lat, x.lng) for x in ps + vs if x.lat is not None), None)
-        dist = None
-        if point and c.home_lat is not None:
-            dist = int(meters(point[0], point[1], c.home_lat, c.home_lng))
         result = "cash" if ps else (vs[0].result if vs else "chhoota")
         out.append({"customer_id": c.id, "customer_name": c.name, "result": result,
-                    "cash": sum((p.amount for p in ps), ZERO), "baaki": due[c.id],
-                    "lat": point[0] if point else None, "lng": point[1] if point else None,
-                    "home_lat": c.home_lat, "home_lng": c.home_lng, "distance_m": dist,
-                    "far": dist is not None and dist > FAR_METERS})
+                    "cash": sum((p.amount for p in ps), ZERO), "baaki": due[c.id]})
     return out
 
 

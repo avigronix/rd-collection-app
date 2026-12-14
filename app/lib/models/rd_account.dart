@@ -26,7 +26,22 @@ class RdAccount {
 
   int get id => json['id'] as int;
   int get customerId => json['customer_id'] as int;
-  String get qrCode => json['qr_code'] as String? ?? '';
+  String get qrCode => json['qr_code'] as String? ?? ''; // purana har-khate wala code (naye me khaali)
+
+  /// Chhota naam: "RD ..1234" / purana code / "Khata 2" (+ " · khata-dharak") (server deta hai; bina net bane khate me khud).
+  String get label {
+    final l = json['label'] as String? ?? '';
+    if (l.isNotEmpty) return l;
+    final po = poAccountNo ?? '';
+    final base = po.length >= 4
+        ? 'RD ..${po.substring(po.length - 4)}'
+        : qrCode.isNotEmpty ? qrCode : 'Khata ${json['serial_no'] ?? ''}';
+    final h = holderName ?? '';
+    return h.isEmpty ? base : '$base · $h';
+  }
+
+  /// Post Office me khata kiske naam (head customer se alag ho tab), jaise biwi / bhai.
+  String? get holderName => json['holder_name'] as String?;
   String? get poAccountNo => json['po_account_no'] as String?;
   bool get poNoMissing => json['po_no_missing'] as bool? ?? poAccountNo == null;
   String? get aslaasNo => json['aslaas_no'] as String?;
@@ -54,6 +69,8 @@ class RdAccount {
   bool get allPaid => json['all_paid'] as bool? ?? false;
   String get installmentsDone => json['installments_done'] as String? ?? '';
   String get totalJama => _money('total_jama');
+  String get jamaApp => _money('jama_app');
+  String? get bandOn => json['band_on'] as String?;
 
   int get baakiPaise => Fmt.toPaise(baaki) ?? 0;
   int get advancePaise => Fmt.toPaise(advance) ?? 0;

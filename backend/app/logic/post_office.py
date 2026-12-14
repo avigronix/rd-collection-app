@@ -21,6 +21,7 @@ from app.logic.dates import add_months, month_end, month_start, today_india
 from app.models import Allocation, Payment, PoSchedule, PoScheduleItem, RdAccount
 
 LATE_WARNING = 3  # lagatar itne mahine late => warning
+SPLIT_LIMIT = Decimal("20000")  # Agent Portal: ek reference me muldhan itne tak (default fee upar ja sakti hai)
 CLOSE_AFTER = 36  # itni kisht (3 saal) => "band karwane layak" list
 
 
@@ -134,3 +135,27 @@ def po_states(db: Session, accounts: list[RdAccount], on: date | None = None) ->
             "deposited_count": (a.old_installments or 0) + len(done),
         }
     return out
+
+
+# ---------------------------------------------------------------- split (₹20,000 ke group)
+
+
+def split_months(next_month: date, on: date) -> int:
+    """Agli jama baaki kisht se pichhle mahine tak kitni kisht (mahina X ki kisht X+1 me jama hoti hai)."""
+    return months_between(next_month, add_months(month_start(on), -1)) + 1
+
+
+def split_groups(items: list[dict], limit: Decimal) -> list[list[dict]]:
+    """Kam se kam group, har group me item["amount"] ka jod <= limit (bade pehle, jis group me jagah ho)."""
+    groups: list[list[dict]] = []
+    room: list[Decimal] = []
+    for item in sorted(items, key=lambda r: (-r["amount"], r["po_account_no"])):
+        for i, left in enumerate(room):
+            if item["amount"] <= left:
+                groups[i].append(item)
+                room[i] -= item["amount"]
+                break
+        else:
+            groups.append([item])
+            room.append(limit - item["amount"])
+    return groups

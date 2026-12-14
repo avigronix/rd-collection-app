@@ -6,25 +6,26 @@ import 'package:uuid/uuid.dart';
 
 import '../../core/config.dart';
 import '../../core/formatters.dart';
+import '../../core/strings.dart';
 import '../../core/routes.dart';
 import '../../core/ui.dart';
 import '../../models/customer.dart';
 import '../../models/rd_account.dart';
 import '../../services/api_client.dart';
 import '../../services/local_db.dart';
-import '../../services/location_service.dart';
 import '../../services/sync_service.dart';
 import '../../widgets/states.dart';
 
 /// Aaj ki list ki ek row: customer, uske chalu account, kul baaki, aaj kya hua (cash / online bataya / nahi diya).
 class TodayRow {
-  const TodayRow(this.customer, this.accounts, this.baakiPaise, this.cashPaise, this.visit);
+  const TodayRow(this.customer, this.accounts, this.baakiPaise, this.cashPaise, this.visit, {this.claimPaise = 0});
 
   final Customer customer;
   final List<RdAccount> accounts;
   final int baakiPaise;
   final int cashPaise; // aaj ki entry (phone me)
   final Map<String, dynamic>? visit; // aaj ka aakhri visit: {result, amount}
+  final int claimPaise; // "Online diya" jo bank statement me abhi nahi aaya (baaki kam nahi hota)
 
   bool get done => cashPaise > 0 || visit != null;
 }
@@ -91,6 +92,8 @@ class TodayController extends GetxController {
         .toList();
     final payments = LocalDb.jsonRows(
         await _db.query('payments', where: 'customer_id IN ($ids) AND received_on = ?', args: [today]));
+    final claimsText = await _db.getMeta('claims');
+    final claims = claimsText == null ? const {} : jsonDecode(claimsText) as Map;
     final visits = LocalDb.jsonRows(await _db.query('visits',
         where: 'customer_id IN ($ids) AND visit_on = ?', args: [today], orderBy: 'rowid'));
     return [
@@ -103,6 +106,7 @@ class TodayController extends GetxController {
               .where((p) => p['customer_id'] == customers[i].id && p['mode'] == 'cash')
               .fold(0, (s, p) => s + (Fmt.toPaise(p['amount'].toString()) ?? 0)),
           _last(visits.where((v) => v['customer_id'] == customers[i].id)),
+          claimPaise: Fmt.toPaise('${claims['${customers[i].id}'] ?? 0}') ?? 0,
         ),
     ];
   }
@@ -128,8 +132,8 @@ class TodayController extends GetxController {
     }
   }
 
-  Future<void> openEntry(RdAccount a) async {
-    await Get.toNamed(Routes.entryFor(a.id));
+  Future<void> openEntry(Customer c) async {
+    await Get.toNamed(Routes.entryFor(c.id));
     load();
   }
 
@@ -140,22 +144,19 @@ class TodayController extends GetxController {
 
   /// "Online (QR) diya" / "Nahi diya": phone me save + outbox (net ho to turant chala jata hai).
   /// Ye paisa nahi hai — online wala bank statement se pakka hota hai.
-  Future<void> saveVisit(Customer c, String result, {int? accountId, String? amount, String? note}) async {
+  Future<void> saveVisit(Customer c, String result, {String? amount, String? note}) async {
     if (saving.value) return;
+    if (c.localOnly) return toast(S.syncFirstVisit); // customer abhi server par nahi bana
     saving.value = true;
     try {
       final id = const Uuid().v4();
-      final fix = await LocationService.getFix();
       final data = {
         'client_id': id,
         'customer_id': c.id,
-        'rd_account_id': ?accountId,
         'result': result,
         'amount': ?amount,
         'visit_on': today,
         'device_time': DateTime.now().toUtc().toIso8601String(),
-        if (fix != null) 'lat': fix.lat,
-        if (fix != null) 'lng': fix.lng,
         if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
       };
       await _db.outboxAdd(id, 'visit', data);

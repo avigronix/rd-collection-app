@@ -3,7 +3,8 @@ import '../core/strings.dart';
 import '../core/theme.dart';
 import '../core/ui.dart';
 
-/// Mahine ke din (server ka /month jawab): Poora / Adhoora / Chhoota / Aage, aaj gaadha hara.
+/// Mahine ke din (server ka /month ya phone ka core/hisaab.dart): Poora / Adhoora (aadha hara-aadha laal) /
+/// Chhoota / Aage; aaj = mota hara ghera; bindu = is entry se bhara.
 class MonthCalendar extends StatelessWidget {
   const MonthCalendar({super.key, required this.days, this.onTapDay});
 
@@ -12,11 +13,19 @@ class MonthCalendar extends StatelessWidget {
 
   static Color colorOf(String status) => switch (status) {
         'poora' => AppColors.dayPoora,
-        'adhoora' => AppColors.dayAdhoora,
+        'adhoora' => AppColors.dayPoora,
         'chhoota' => AppColors.dayChhoota,
         'aage' => AppColors.dayAage,
         _ => AppColors.card,
       };
+
+  /// Adhoora din: upar-baayan hara, neeche-daayan laal.
+  static const halfHalf = LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [AppColors.dayPoora, AppColors.dayPoora, AppColors.dayChhoota, AppColors.dayChhoota],
+    stops: [0, 0.5, 0.5, 1],
+  );
 
   @override
   Widget build(BuildContext context) => Column(children: [
@@ -32,9 +41,9 @@ class MonthCalendar extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 12),
-        const Wrap(spacing: 14, runSpacing: 6, children: [
+        Wrap(spacing: 14, runSpacing: 6, children: [
           _Legend(AppColors.dayPoora, S.poora),
-          _Legend(AppColors.dayAdhoora, S.adhoora),
+          _Legend(AppColors.dayAdhoora, S.adhoora, gradient: halfHalf),
           _Legend(AppColors.dayChhoota, S.chhoota),
           _Legend(AppColors.dayAage, S.aage),
         ]),
@@ -50,38 +59,54 @@ class _Day extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final today = day['is_today'] == true;
+    final isNew = day['new'] == true; // is entry se bhara (Nayi Entry ka live calendar)
     final status = day['status'] as String? ?? '';
     final date = DateTime.parse(day['date'] as String);
-    return Material(
-      color: today ? Brand.primary : MonthCalendar.colorOf(status),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(10),
-        side: status == 'no_due' && !today ? const BorderSide(color: AppColors.border) : BorderSide.none,
-      ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(10),
-        onTap: onTap,
-        child: Center(
-          child: Text('${date.day}',
-              style: TextStyle(
-                fontWeight: FontWeight.w700,
-                color: today ? Colors.white : (status == 'aage' || status == 'no_due' ? AppColors.muted : AppColors.text),
-              )),
+    final radius = BorderRadius.circular(10);
+    return InkWell(
+      borderRadius: radius,
+      onTap: onTap,
+      child: Container(
+        decoration: BoxDecoration(
+          color: MonthCalendar.colorOf(status),
+          // adhoora: aadha hara (jitna aaya) / aadha laal (baaki)
+          gradient: status == 'adhoora' ? MonthCalendar.halfHalf : null,
+          borderRadius: radius,
+          border: today
+              ? Border.all(color: Brand.primary, width: 2.5)
+              : status == 'no_due'
+                  ? Border.all(color: AppColors.border)
+                  : null,
         ),
+        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+          Text('${date.day}',
+              style: TextStyle(
+                fontWeight: today ? FontWeight.w900 : FontWeight.w700,
+                color: status == 'aage' || status == 'no_due' ? AppColors.muted : AppColors.text,
+              )),
+          if (isNew)
+            Container(
+              key: const ValueKey('new-day'),
+              width: 6,
+              height: 6,
+              decoration: const BoxDecoration(color: Brand.primaryDark, shape: BoxShape.circle),
+            ),
+        ]),
       ),
     );
   }
 }
 
 class _Legend extends StatelessWidget {
-  const _Legend(this.color, this.label);
+  const _Legend(this.color, this.label, {this.gradient});
 
   final Color color;
   final String label;
+  final Gradient? gradient;
 
   @override
   Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
-        Container(width: 12, height: 12, decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(3))),
+        Container(width: 12, height: 12, decoration: BoxDecoration(color: color, gradient: gradient, borderRadius: BorderRadius.circular(3))),
         const SizedBox(width: 6),
         Text(label, style: const TextStyle(fontSize: 13, color: AppColors.muted)),
       ]);

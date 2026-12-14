@@ -6,7 +6,8 @@ import '../../core/routes.dart';
 import '../../core/strings.dart';
 import '../../core/theme.dart';
 import '../../core/ui.dart';
-import '../../widgets/account_picker.dart';
+import '../../widgets/customer_picker.dart';
+import '../../widgets/ask_dialog.dart';
 import '../../widgets/avatar.dart';
 import '../../widgets/home_placeholder.dart';
 import '../../widgets/icon_bubble.dart';
@@ -15,7 +16,8 @@ import '../../widgets/states.dart';
 import '../../widgets/sync_badge.dart';
 import 'dashboard_controller.dart';
 
-/// Admin Home (design 01): hero (aaj / mahina, cash / online), jaldi wale button, aaj ka kaam, vasuli walon ka cash.
+/// Admin Home (design 01): hero (aaj / mahina, cash / online), jaldi wale button, aaj ka kaam, online/statement
+/// (juda, pehchaan baaki, statement baaki, naye khate), collector aaj laya / mila / farak + "Cash mil gaya".
 class DashboardView extends GetView<DashboardController> {
   const DashboardView({super.key});
 
@@ -64,7 +66,9 @@ class DashboardView extends GetView<DashboardController> {
               const SizedBox(height: 14),
               _kaam(),
               const SizedBox(height: 14),
-              _cash(),
+              _online(d),
+              const SizedBox(height: 14),
+              _cash(context),
             ]),
           );
         }),
@@ -72,7 +76,7 @@ class DashboardView extends GetView<DashboardController> {
 
   Widget _actions(BuildContext context) => Row(children: [
         _Action(S.nayiEntry, Icons.add_rounded, Brand.primary, primary: true, onTap: () async {
-          final c = await pickAccount(context, controller.searchAccounts);
+          final c = await pickCustomer(context, controller.searchCustomers);
           if (c != null) await controller.newEntry(c);
         }),
         _Action(S.onlineAaya, Icons.qr_code_2, AppColors.indigo,
@@ -131,44 +135,87 @@ class DashboardView extends GetView<DashboardController> {
     ]);
   }
 
-  Widget _cash() {
-    if (controller.cash.isEmpty) return const SizedBox.shrink();
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      SectionTitle(S.vasuliWaleCash,
-          padding: const EdgeInsets.fromLTRB(2, 0, 0, 0),
-          action: TextButton(onPressed: () => controller.open(Routes.handovers), child: const Text(S.sabDekho))),
-      SizedBox(
-        height: 124,
-        child: ListView(scrollDirection: Axis.horizontal, children: [
-          for (final c in controller.cash)
-            Container(
-              width: 170,
-              margin: const EdgeInsets.only(right: 10, bottom: 6),
-              child: Card(
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(18),
-                  onTap: () => controller.open(Routes.handovers),
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Row(children: [
-                        Avatar(initials: c['collector_name'].toString().isEmpty ? '?' : c['collector_name'].toString()[0], size: 32),
-                        const SizedBox(width: 8),
-                        Expanded(child: Text(c['collector_name'].toString(), overflow: TextOverflow.ellipsis)),
-                      ]),
-                      const Spacer(),
-                      Text(Fmt.rupees(c['cash_in_hand'].toString()),
-                          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.cashChipText)),
-                      Text('${S.todayCashLabel} ${Fmt.rupees(c['today_cash'].toString())}',
-                          style: const TextStyle(color: AppColors.muted, fontSize: 12)),
-                    ]),
+  /// Online: aaj statement se juda, pehchaan baaki, statement baaki (collector "Online diya") + is mahine naye khate.
+  Widget _online(Map<String, dynamic> d) {
+    Widget tile(String key, String label, String amount, String? sub, Color color, VoidCallback onTap) => Expanded(
+          child: Card(
+            key: ValueKey(key),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(18),
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(label, style: const TextStyle(color: AppColors.muted, fontSize: 12)),
+                  const SizedBox(height: 4),
+                  FittedBox(
+                    child: Text(amount, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: color)),
                   ),
-                ),
+                  if (sub != null) Text(sub, style: const TextStyle(color: AppColors.muted, fontSize: 12)),
+                ]),
               ),
             ),
+          ),
+        );
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const SectionTitle(S.onlineAaj),
+      Row(children: [
+        tile('dash-matched', S.statementJudaToday, Fmt.rupees('${d['statement_matched_today'] ?? 0}'), null,
+            AppColors.successText, () => controller.tab(2)),
+        const SizedBox(width: 8),
+        tile('dash-unknown', S.pehchaanBaakiAmt, Fmt.rupees('${d['bank_unknown_amount'] ?? 0}'),
+            S.nPayment(controller.count('bank_unknown')), AppColors.indigo, () => controller.tab(2)),
+      ]),
+      Row(children: [
+        tile('dash-claims', S.statementBaakiLabel, Fmt.rupees('${d['claims_pending'] ?? 0}'),
+            S.nClaims(controller.count('claims_pending_count')), AppColors.online, () => controller.tab(2)),
+        const SizedBox(width: 8),
+        tile('dash-new-accounts', S.newAccountsMonth, '${controller.count('new_accounts_month')}', null,
+            AppColors.emerald, () => controller.open(Routes.report('new-accounts'))),
+      ]),
+    ]);
+  }
+
+  /// Har collector aaj: laya / mila / farak (laal), haath me; tap => "Cash mil gaya" (asal me kitna mila).
+  Widget _cash(BuildContext context) {
+    final rows = controller.collectors;
+    if (rows.isEmpty) return const SizedBox.shrink();
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      SectionTitle(S.collectorsToday,
+          padding: const EdgeInsets.fromLTRB(2, 0, 0, 0),
+          action: TextButton(onPressed: () => controller.open(Routes.handovers), child: const Text(S.sabDekho))),
+      Card(
+        child: Column(children: [
+          for (final (i, c) in rows.indexed) ...[
+            if (i > 0) const Divider(height: 1, indent: 16, endIndent: 16),
+            ListTile(
+              key: ValueKey('collector-${c['collector_id']}'),
+              leading: Avatar(initials: '${c['collector_name']}'.isEmpty ? '?' : '${c['collector_name']}'[0], size: 36),
+              title: Text('${c['collector_name']}', style: const TextStyle(fontWeight: FontWeight.w700)),
+              subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(S.layaMila(Fmt.rupees('${c['laya']}'), Fmt.rupees('${c['mila']}'))),
+                Text(S.haathMe(Fmt.rupees('${c['cash_in_hand']}'))),
+                if ((Fmt.toPaise('${c['farak']}') ?? 0) != 0)
+                  Text(S.farakAmt(Fmt.rupees('${c['farak']}')),
+                      style: const TextStyle(color: AppColors.dangerText, fontWeight: FontWeight.w700)),
+              ]),
+              trailing: TextButton(
+                key: ValueKey('cash-mila-${c['collector_id']}'),
+                onPressed: () => _cashMila(context, c),
+                child: const Text(S.cashMila),
+              ),
+            ),
+          ],
         ]),
       ),
     ]);
+  }
+
+  Future<void> _cashMila(BuildContext context, Map<String, dynamic> c) async {
+    final amt = await askText(context, S.cashMilaTitle('${c['collector_name']}'),
+        money: true, help: S.cashMilaHelp, initial: '${c['cash_in_hand']}'.replaceAll('.00', ''));
+    if (amt == null || (Fmt.toPaise(amt) ?? -1) < 0) return;
+    await controller.cashReceived(c, Fmt.paiseToText(Fmt.toPaise(amt)!));
   }
 }
 

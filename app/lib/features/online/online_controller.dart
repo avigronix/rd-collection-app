@@ -2,7 +2,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:get/get.dart';
 
 import '../../core/strings.dart';
-import '../../models/account_choice.dart';
+import '../../models/customer.dart';
 import '../../services/api_client.dart';
 import '../../services/api_service.dart';
 import '../../services/sync_service.dart';
@@ -124,9 +124,9 @@ class OnlineController extends GetxController {
 
   // ---------------------------------------------------------------- jodo / RD nahi / wapas
 
-  /// Returns 'reason' agar band account me wajah chahiye.
-  Future<String?> link(Map<String, dynamic> txn, int accountId, {String? reason}) =>
-      _act(() => _api.linkTxn(txn['id'] as int, accountId, reason: reason));
+  /// Credit customer me jodo (paisa uske khaton me purane din pehle). Returns 'reason' agar wajah chahiye.
+  Future<String?> link(Map<String, dynamic> txn, int customerId, {String? reason}) =>
+      _act(() => _api.linkTxn(txn['id'] as int, customerId, reason: reason));
 
   Future<String?> notRd(Map<String, dynamic> txn) => _act(() => _api.notRdTxn(txn['id'] as int));
 
@@ -154,5 +154,5 @@ class OnlineController extends GetxController {
   }
 
   /// "Doosra" / "Chuno": phone ke data se account dhoondho.
-  Future<List<AccountChoice>> searchAccounts(String q) => Get.find<SyncService>().searchAccounts(q);
+  Future<List<Customer>> searchCustomers(String q) => Get.find<SyncService>().searchCustomers(q);
 }

@@ -13,7 +13,7 @@ from app import crud
 from app.auth import require_role
 from app.db import get_db
 from app.logic import matching, messages
-from app.logic.allocation import BAND, reallocate_account
+from app.logic.allocation import reallocate_customer
 from app.logic.hdfc_parser import credit_details, parse
 from app.logic.statement_reader import MAX_BYTES, PASSWORD_REQUIRED, StatementError, open_statement
 from app.models import BankTxn, Customer, Payer, Payment, RdAccount, Statement, User, Visit
@@ -103,11 +103,13 @@ def list_statements(p: PageParams = Depends(), admin: User = Depends(admin_only)
 
 def txns_out(db: Session, txns: list[BankTxn]) -> list[dict]:
     customer_ids = {t.suggested_customer_id for t in txns if t.suggested_customer_id}
-    account_ids = {t.suggested_account_id for t in txns if t.suggested_account_id}
-    names = {c.id: c.name for c in crud.list_all(db, Customer, filters={"id": customer_ids}, only_active=False)}
-    codes = {a.id: a.qr_code for a in crud.list_all(db, RdAccount, filters={"id": account_ids}, only_active=False)}
-    return [{**BankTxnOut.model_validate(t).model_dump(), "customer_name": names.get(t.suggested_customer_id),
-             "account_code": codes.get(t.suggested_account_id)} for t in txns]
+    people = {c.id: c for c in crud.list_all(db, Customer, filters={"id": customer_ids}, only_active=False)}
+    out = []
+    for t in txns:
+        c = people.get(t.suggested_customer_id)
+        out.append({**BankTxnOut.model_validate(t).model_dump(), "customer_name": c.name if c else None,
+                    "account_code": (c.qr_code or c.mobile) if c else None})
+    return out
 
 
 @router.get("/bank-txns", response_model=Page[BankTxnOut])
@@ -150,15 +152,21 @@ def get_txn(db: Session, txn_id: int, *statuses: str) -> BankTxn:
 
 @router.post("/bank-txns/{txn_id}/link", response_model=BankTxnOut)
 def link(txn_id: int, body: LinkIn, admin: User = Depends(admin_only), db: Session = Depends(get_db)):
-    """'Haan, jodo': credit ko is RD account me online entry banao. save_payer => agli baar apne aap."""
+    """'Haan, jodo': credit ko is CUSTOMER ki online entry banao (uske khaton me purane din pehle).
+    save_payer => agli baar apne aap."""
     txn = get_txn(db, txn_id, "unknown", "not_rd")
-    account = crud.get_or_404(db, RdAccount, body.rd_account_id, filters={"active": True})
-    if account.status in BAND and not (body.reason and body.reason.strip()):
-        raise HTTPException(400, "Account band hai — jodne ki wajah likhein")
+    customer_id = body.customer_id
+    if not customer_id and body.rd_account_id:
+        customer_id = crud.get_or_404(db, RdAccount, body.rd_account_id).customer_id
+    if not customer_id:
+        raise HTTPException(400, "Customer chuniye")
+    customer = crud.get_or_404(db, Customer, customer_id, filters={"active": True})
+    if not matching.has_open_account(db, customer.id):
+        raise HTTPException(400, "Customer ke saare khate band hain — paisa jod nahi sakte")
     old = txn.status
-    matching.link_txn(db, admin, txn, account, save_payer=body.save_payer, note="Admin ne joda", reason=body.reason)
+    matching.link_txn(db, admin, txn, customer, save_payer=body.save_payer, note="Admin ne joda", reason=body.reason)
     crud.add_audit(db, user_id=admin.id, table_name="bank_txns", row_id=txn.id, action="link",
-                   old_values={"status": old}, new_values={"status": "matched", "rd_account_id": account.id},
+                   old_values={"status": old}, new_values={"status": "matched", "customer_id": customer.id},
                    reason=body.reason)
     db.commit()
     return txns_out(db, [txn])[0]
@@ -186,7 +194,7 @@ def undo(txn_id: int, body: UndoIn, admin: User = Depends(admin_only), db: Sessi
         # bank_txn_id khaali + naya client_id: baad me sahi account me dobara jud sake
         crud.update(db, Payment, payment.id, {"active": False, "bank_txn_id": None,
                                               "client_id": uuid.uuid4()}, commit=False)
-        reallocate_account(db, crud.get(db, RdAccount, payment.rd_account_id))
+        reallocate_customer(db, payment.customer_id)
         messages.payment_changed(db, payment, payment.amount, deleted=True)
         crud.add_audit(db, user_id=admin.id, table_name="payments", row_id=payment.id, action="delete",
                        old_values=crud.audit_values({"amount": payment.amount, "bank_utr": txn.utr}),

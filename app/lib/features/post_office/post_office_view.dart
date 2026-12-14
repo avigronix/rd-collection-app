@@ -1,6 +1,7 @@
 import 'package:get/get.dart';
 
 import '../../core/formatters.dart';
+import '../../core/routes.dart';
 import '../../core/strings.dart';
 import '../../core/theme.dart';
 import '../../core/ui.dart';
@@ -27,6 +28,12 @@ class PostOfficeView extends GetView<PostOfficeController> {
                 style: const TextStyle(fontSize: 13, color: AppColors.muted, fontWeight: FontWeight.w400)),
           ]),
           actions: [
+            TextButton.icon(
+              key: const ValueKey('po-split'),
+              onPressed: () => Get.toNamed(Routes.poSplit),
+              icon: const Icon(Icons.call_split),
+              label: const Text(S.poSplitShort),
+            ),
             IconButton(
               tooltip: S.poFilter,
               icon: Obx(() => Icon(controller.postOffice.value == null ? Icons.filter_alt_outlined : Icons.filter_alt)),

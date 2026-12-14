@@ -33,7 +33,9 @@ def me(user: User = Depends(customer_only), db: Session = Depends(get_db)):
     """Home: mere RD account, har ek ka baaki / is mahine / progress."""
     c = my_customer(db, user)
     accounts = crud.list_all(db, RdAccount, filters={"customer_id": c.id}, order_by=RdAccount.serial_no)
-    return {"name": c.name, "mobile": c.mobile, "village": c.village, "accounts": accounts_out(db, accounts)}
+    from app.routers.customers import claims_pending
+    return {"name": c.name, "mobile": c.mobile, "qr_code": c.qr_code, "village": c.village,
+            "claims_pending": claims_pending(db, [c.id]).get(c.id, 0), "accounts": accounts_out(db, accounts)}
 
 
 @router.get("/me/accounts/{account_id}/month", response_model=MonthOut)
@@ -42,11 +44,18 @@ def my_month(account_id: int, m: MonthText | None = Query(None, description="YYY
     return month_out(db, my_account(db, user, account_id), m)
 
 
+@router.get("/me/qr", response_model=QrOut)
+def my_qr(amount: Money | None = None, user: User = Depends(customer_only), db: Session = Depends(get_db)):
+    """Mera EK QR (saare khaton ka, share bhi kar sakte hain)."""
+    return qr_out(db, my_customer(db, user), amount)
+
+
 @router.get("/me/accounts/{account_id}/qr", response_model=QrOut)
-def my_qr(account_id: int, amount: Money | None = None, user: User = Depends(customer_only),
-          db: Session = Depends(get_db)):
-    """Mera QR (share bhi kar sakte hain)."""
-    return qr_out(db, my_account(db, user, account_id), amount)
+def my_account_qr(account_id: int, amount: Money | None = None, user: User = Depends(customer_only),
+                  db: Session = Depends(get_db)):
+    """Purane app ke liye: wahi customer ka QR."""
+    my_account(db, user, account_id)
+    return qr_out(db, my_customer(db, user), amount)
 
 
 @router.get("/me/payments", response_model=Page[MyPaymentOut])
@@ -54,9 +63,13 @@ def my_payments(rd_account_id: int | None = None, p: PageParams = Depends(), use
                 db: Session = Depends(get_db)):
     """Meri entries (naye pehle): kitna, kab, cash/online, kisne liya, Edited."""
     filters = {"customer_id": my_customer(db, user).id}
+    where = []
     if rd_account_id:
-        filters["rd_account_id"] = rd_account_id
-    page = crud.list_page(db, Payment, filters=filters, order_by=[Payment.received_on.desc(), Payment.id.desc()],
+        from sqlalchemy import or_
+
+        from app.routers.payments import account_payment_ids
+        where.append(or_(Payment.rd_account_id == rd_account_id, Payment.id.in_(account_payment_ids(rd_account_id))))
+    page = crud.list_page(db, Payment, filters=filters, where=where, order_by=[Payment.received_on.desc(), Payment.id.desc()],
                           page=p.page, page_size=p.page_size)
     page["items"] = [MyPaymentOut.model_validate(x).model_dump() for x in with_names(db, page["items"])]
     return page

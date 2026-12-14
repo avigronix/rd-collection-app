@@ -9,7 +9,6 @@ import 'package:get/get.dart';
 
 import '../core/formatters.dart';
 import '../core/config.dart';
-import '../models/account_choice.dart';
 import '../models/customer.dart';
 import '../models/payment.dart';
 import '../models/rd_account.dart';
@@ -213,15 +212,21 @@ class SyncService extends GetxService with WidgetsBindingObserver {
           'json': jsonEncode(v),
         },
     ]);
-    // jo customer ab is user ke nahi (ya hat gaye) => phone se hatao
+    // jo customer ab is user ke nahi (ya hat gaye) => phone se hatao. Phone par bane (id minus) tab tak rakho
+    // jab tak unka customer/khata outbox me hai (server par pahunchte hi server wala aa jata hai).
     final scope = (page['scope_customer_ids'] as List?)?.cast<int>();
     if (scope != null) {
       final keep = scope.isEmpty ? '-1' : scope.join(',');
+      final waiting = (await db.outboxPending()).any((r) => r['type'] == 'customer' || r['type'] == 'account');
+      final local = waiting ? ' AND customer_id >= 0' : '';
       for (final t in ['payments', 'rd_accounts', 'visits']) {
-        await db.delete(t, where: 'customer_id NOT IN ($keep)');
+        await db.delete(t, where: 'customer_id NOT IN ($keep)$local');
       }
-      await db.delete('customers', where: 'id NOT IN ($keep)');
+      if (!waiting) await db.delete('rd_accounts', where: 'id < 0'); // server ka khata aa gaya
+      await db.delete('customers', where: 'id NOT IN ($keep)${waiting ? ' AND id >= 0' : ''}');
     }
+    // "Statement baaki": customer => Online diya jo bank statement me abhi nahi aaya
+    if (page['claims'] != null) await db.setMeta('claims', jsonEncode(page['claims']));
     // 3 mahine se purani (synced) entries phone se hatao — server par sab rehti hain
     final oldest = Fmt.apiDate(Fmt.todayIndia().subtract(const Duration(days: 92)));
     await db.delete('payments', where: 'synced = 1 AND received_on < ?', args: [oldest]);
@@ -269,14 +274,17 @@ class SyncService extends GetxService with WidgetsBindingObserver {
     await db.insert('rd_accounts', a.toDb());
   }
 
-  /// Phone ke data se account dhoondho: naam, mobile, gaon ya QR code (Nayi entry / statement jodna).
-  Future<List<AccountChoice>> searchAccounts(String q) async {
+  /// Phone ke data se customer dhoondho: naam, mobile, customer QR, khate ka purana QR ya PO no. (Nayi entry / statement jodna).
+  Future<List<Customer>> searchCustomers(String q) async {
     final like = '%${q.trim()}%';
     final rows = await db.rawQuery('''
-      SELECT c.json AS cjson, a.json AS json FROM rd_accounts a JOIN customers c ON c.id = a.customer_id
-      WHERE c.name LIKE ? OR c.mobile LIKE ? OR c.village LIKE ? OR a.qr_code LIKE ?
-      ORDER BY c.name COLLATE NOCASE, a.serial_no LIMIT ?''', [like, like, like, like, Config.pageSize]);
-    return [for (final r in rows) AccountChoice(Customer.fromDb({'json': r['cjson']}), RdAccount.fromDb(r))];
+      SELECT DISTINCT c.json AS json, c.name AS name FROM customers c LEFT JOIN rd_accounts a ON a.customer_id = c.id
+      WHERE c.name LIKE ? OR c.mobile LIKE ? OR c.json LIKE ? OR a.qr_code LIKE ? OR a.json LIKE ? OR a.json LIKE ?
+      ORDER BY c.name COLLATE NOCASE LIMIT ?''',
+        [like, like, q.trim().isEmpty ? like : '%"qr_code":"%${q.trim()}%', like,
+          q.trim().isEmpty ? like : '%"po_account_no":"%${q.trim()}%',
+          q.trim().isEmpty ? like : '%"holder_name":"%${q.trim()}%', Config.pageSize]);
+    return [for (final r in rows) Customer.fromDb(r)];
   }
 
   static List<Map<String, dynamic>> _list(Object? v) =>

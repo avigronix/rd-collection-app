@@ -35,6 +35,7 @@ class ReceiptView extends GetView<ReceiptController> {
                     const Divider(height: 28),
                     _row(S.receiptNo(''), '${d['receipt_no'] ?? ''}'),
                     _row(S.din, Fmt.date(d['date'])),
+                    if ((d['paid_by'] as String? ?? '').isNotEmpty) _row(S.paidBy, d['paid_by'] as String),
                     _row(S.liya, '${d['mode'] == 'online' ? S.online : S.cash} · ${d['liya'] ?? ''}'),
                     if ((d['allocation_text'] as String? ?? '').isNotEmpty) _row(S.hisaab, d['allocation_text'] as String),
                     _row(S.baakiAfter, Fmt.rupees(d['baaki'])),

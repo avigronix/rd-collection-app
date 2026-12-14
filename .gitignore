@@ -115,3 +115,6 @@ xcuserdata/
 
 # Kotlin build cache (Android build banata hai)
 app/android/.kotlin/
+
+# Client ka asli data (Post Office portal se) — kabhi commit nahi
+docs/private/

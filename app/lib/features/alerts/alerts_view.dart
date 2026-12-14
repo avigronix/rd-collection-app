@@ -28,7 +28,7 @@ class AlertsView extends GetView<AlertsController> {
                     for (final l in (r['labels'] as List)) StatusChip.danger(l.toString()),
                   ]),
                 ),
-                EntryRow(p, onTap: () => controller.openAccount(p.rdAccountId)),
+                EntryRow(p, onTap: () => controller.openCustomer(p.customerId)),
               ]),
             );
           },

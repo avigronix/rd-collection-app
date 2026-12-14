@@ -148,8 +148,6 @@ def two_places(value: Decimal) -> Decimal:
 
 Money = Annotated[Decimal, Field(gt=0, max_digits=12, decimal_places=2), AfterValidator(two_places)]  # 0 se zyada
 Amount = Annotated[Decimal, Field(max_digits=12, decimal_places=2), AfterValidator(two_places)]  # 0 bhi chalega
-Lat = Annotated[Decimal, Field(ge=-90, le=90, max_digits=9, decimal_places=6)]
-Lng = Annotated[Decimal, Field(ge=-180, le=180, max_digits=9, decimal_places=6)]
 
 
 def check_dob(value: date | None) -> date | None:
@@ -179,7 +177,7 @@ def check_po_no(value: str | None) -> str | None:
 
 class CustomerBase(BaseModel):
     name: str = Field(min_length=2, max_length=100)
-    mobile: Mobile
+    mobile: Mobile | None = Field(None, description="Khaali chalega — collector baad me daal sakta hai")
     village: str | None = Field(None, max_length=100)
     address: str | None = None
     aadhaar_last4: Annotated[str | None, AfterValidator(check_aadhaar4)] = None
@@ -195,30 +193,31 @@ class CustomerBase(BaseModel):
 
 
 class CustomerCreate(CustomerBase):
-    pass
+    client_id: uuid.UUID | None = Field(None, description="Phone par (bina net) bana customer: same id = ek hi")
 
 
 class CustomerUpdate(CustomerBase):
     """Send only the fields you want to change."""
 
     name: str | None = Field(None, min_length=2, max_length=100)
-    mobile: Mobile | None = None
     message_channel: Literal["whatsapp", "sms"] | None = None
+
+
+class CustomerMobileIn(BaseModel):
+    """Collector vasuli par mobile daale (sirf jab khaali ho). Admin kabhi bhi badal sakta hai (PATCH)."""
+
+    mobile: Mobile
 
 
 class CustomerListItem(ORMModel):
     id: int
     name: str
-    mobile: str
+    mobile: str | None
+    qr_code: str | None = None  # customer ka QR code (mobile aane par banta hai)
     village: str | None
     collector_id: int | None
     message_channel: str
     active: bool
-
-
-class LocationIn(BaseModel):
-    lat: Lat
-    lng: Lng
 
 
 class CustomerPinIn(BaseModel):
@@ -234,13 +233,18 @@ class AccountCreate(BaseModel):
     customer_id: int
     po_account_no: Annotated[str | None, AfterValidator(check_po_no)] = None
     aslaas_no: str | None = Field(None, max_length=30)
+    holder_name: str | None = Field(None, max_length=100, description="Khata-dharak (PO me jiske naam). Khaali = "
+                                                                       "customer ka naam")
     post_office_name: str | None = Field(None, max_length=100)
     monthly_amount: Money
     daily_amount: Money
     opening_date: date
     maturity_date: date | None = None  # empty => opening date + 5 years
-    old_installments: int = Field(0, ge=0, le=59, description="Purana khata: app se pehle kitni kisht Post Office "
-                                                                "me jama ho chuki (un mahino ka due nahi)")
+    old_installments: int = Field(0, ge=0, le=59, description="Post Office me kitni kisht jama hai (purana khata): "
+                                                                "un mahino ka due nahi")
+    opening_jama: Amount | None = Field(None, ge=0, description="Purana khata: chal rahe mahine me ab tak kitna "
+                                                                "jama (₹). Utna 'Purana jama' entry se bhar jata hai")
+    client_id: uuid.UUID | None = Field(None, description="Phone par (bina net) bana khata: same id = ek hi")
 
 
 class AccountUpdate(BaseModel):
@@ -248,6 +252,7 @@ class AccountUpdate(BaseModel):
 
     po_account_no: Annotated[str | None, AfterValidator(check_po_no)] = None
     aslaas_no: str | None = Field(None, max_length=30)
+    holder_name: str | None = Field(None, max_length=100)
     post_office_name: str | None = Field(None, max_length=100)
     monthly_amount: Money | None = None
     daily_amount: Money | None = None
@@ -265,8 +270,10 @@ class AccountOut(ORMModel):
     po_account_no: str | None
     po_no_missing: bool
     aslaas_no: str | None
+    holder_name: str | None
     post_office_name: str | None
-    qr_code: str
+    qr_code: str | None  # purana har-khate wala code (naye khate me khaali)
+    label: str = ""  # chhota naam: "RD ..1234" / purana code / "Khata 2" (+ " · khata-dharak")
     serial_no: int
     monthly_amount: Decimal
     daily_amount: Decimal
@@ -275,6 +282,8 @@ class AccountOut(ORMModel):
     old_installments: int = 0  # app se pehle jama kisht
     dues_from: date  # due is din se (opening, ya purane khate me pehli baaki kisht ka mahina)
     status: str  # active | defaulted (hisaab se) | discontinued | matured | closed
+    band_on: date | None = None  # band kab hua (due yahin tak)
+    created_by: int | None = None
     active: bool = True  # false = closed/hataya: phone se hata do
     warnings: list[str] = []
     # hisaab (aaj tak) — har baar padhte waqt nikalta hai
@@ -288,13 +297,12 @@ class AccountOut(ORMModel):
     all_paid: bool = False
     installments_done: str = ""  # "23/60" (pehle ki kisht bhi gini)
     total_jama: Decimal = Decimal("0")  # pehle ka + app me aaya
+    jama_app: Decimal = Decimal("0")  # sirf app me aaya (phone ka offline hisaab isi se)
 
 
 class CustomerDetail(CustomerListItem):
     address: str | None
     dob: date | None = None
-    home_lat: Decimal | None
-    home_lng: Decimal | None
     aadhaar_last4: str | None
     photo_url: str | None
     collector_name: str | None = None
@@ -305,6 +313,7 @@ class CustomerDetail(CustomerListItem):
     notes: str | None
     login_enabled: bool = False  # customer ka PIN set hai ya nahi
     khata_url: str | None = None  # bina login khata link (bana ho tab)
+    claims_pending: Decimal = Decimal("0")  # collector: "Online diya" — statement aana baaki
     accounts: list[AccountOut] = []
 
 
@@ -322,45 +331,40 @@ MonthText = Annotated[str, Field(pattern=r"^\d{4}-(0[1-9]|1[0-2])$", examples=["
 
 
 class PaymentIn(BaseModel):
-    """Nayi entry. Vasuli wala: sirf cash, aaj ke hisaab se (auto). Admin: sab options."""
+    """Nayi entry — CUSTOMER ki (uske saare khaton me purane din pehle bharti hai). Collector: sirf cash, aaj ki
+    date. Admin: date, cash/online, collector. Purana phone rd_account_id bheje to usi ka customer maana jata hai."""
 
     client_id: uuid.UUID = Field(default_factory=uuid.uuid4, description="Phone banata hai; same id = same entry")
-    rd_account_id: int
+    customer_id: int | None = None
+    customer_client_id: uuid.UUID | None = Field(None, description="Phone par bina net bana customer (sync)")
+    rd_account_id: int | None = Field(None, description="Purane app ke liye: is khate ka customer")
     amount: Money
     mode: Literal["cash", "online"] = "cash"
-    received_on: date | None = Field(None, description="Paisa kab mila (khaali = aaj)")
-    for_date: date | None = Field(None, description="Kis din ka paisa (khaali = received_on)")
-    period_mode: Literal["auto", "dates", "month"] = "auto"
-    dates: list[date] | None = Field(None, description="period_mode=dates: kaun se din")
-    month: MonthText | None = Field(None, description="period_mode=month: YYYY-MM")
-    collected_by: int | None = Field(None, description="Admin: kis vasuli wale ne liya (khaali = khud)")
-    confirm_extra: bool = Field(False, description="Din/mahina chuna aur paisa zyada: 'Theek hai' = true")
-    reason: str | None = Field(None, description="Band account me admin entry: wajah zaroori")
+    received_on: date | None = Field(None, description="Paisa kab mila (khaali = aaj). Collector: hamesha aaj")
+    collected_by: int | None = Field(None, description="Admin: kis collector ne liya (khaali = khud)")
+    reason: str | None = None
     receipt_no: str | None = Field(None, max_length=30)
     device_time: datetime | None = None
-    lat: Lat | None = None
-    lng: Lng | None = None
     note: str | None = None
+    paid_by_name: str | None = Field(None, max_length=100, description="Parivaar: aaj paisa kisne diya (khaali = "
+                                                                       "customer khud). Sirf likha rehta hai")
     message_sent: bool = Field(False, description="Raseed screen se WhatsApp/SMS bhej diya => 'Message baaki' me nahi")
 
 
 class PaymentEdit(BaseModel):
-    """Admin edit. Sirf jo field bhejo wahi badlega. Wajah zaroori."""
+    """Sirf jo field bhejo wahi badlega. Wajah zaroori (app me dropdown). Collector: sirf amount."""
 
     amount: Money | None = None
     mode: Literal["cash", "online"] | None = None
     received_on: date | None = None
-    for_date: date | None = None
-    period_mode: Literal["auto", "dates", "month"] | None = None
-    dates: list[date] | None = None
-    month: MonthText | None = None
     collected_by: int | None = None
     note: str | None = None
-    confirm_extra: bool = False
+    paid_by_name: str | None = Field(None, max_length=100, description="Paisa kisne diya")
     reason: str = Field(min_length=3, description="Kyun badla")
 
 
 class AllocationOut(ORMModel):
+    rd_account_id: int
     for_date: date
     amount: Decimal
 
@@ -368,7 +372,7 @@ class AllocationOut(ORMModel):
 class PaymentOut(ORMModel):
     id: int
     client_id: uuid.UUID
-    rd_account_id: int
+    rd_account_id: int | None  # purani entry; nayi customer ki (khaali)
     customer_id: int
     amount: Decimal
     mode: str
@@ -379,21 +383,32 @@ class PaymentOut(ORMModel):
     period_mode: str
     period_data: dict | None
     note: str | None
+    paid_by_name: str | None = None  # parivaar: kisne diya (khaali = customer khud)
     edited: bool
+    edited_at: datetime | None = None
     flags: list[str] | None = None
     active: bool
     device_time: datetime | None
     server_received_at: datetime
     updated_at: datetime
+    account_amount: Decimal | None = None  # khate ki list me: is entry ka kitna is khate me gaya
 
 
 class PaymentDetail(PaymentOut):
     allocations: list[AllocationOut] = []
     allocation_text: str = ""
     already_saved: bool = False  # same client_id pehle aa chuka tha
-    needs_confirm: bool = False  # preview: zyada paisa hai, admin "Theek hai" dabaye
-    extra_amount: Decimal = Decimal("0")
-    extra_text: str = ""
+
+
+class PaymentHistoryRow(BaseModel):
+    """Entry ki history: kisne, kab, pehle kya tha, ab kya hai, kyun."""
+
+    at: datetime
+    user_name: str | None
+    action: str  # create | update | delete
+    old_values: dict | None
+    new_values: dict | None
+    reason: str | None
 
 
 class DayOut(BaseModel):
@@ -421,13 +436,11 @@ class MonthOut(BaseModel):
 class VisitIn(BaseModel):
     client_id: uuid.UUID = Field(default_factory=uuid.uuid4)
     customer_id: int
-    rd_account_id: int | None = Field(None, description="Online ke liye zaroori")
+    rd_account_id: int | None = Field(None, description="Purana app; ab dava customer ka hota hai")
     result: Literal["online", "nahi_diya"]
     amount: Money | None = Field(None, description="Online: customer ne kitna bataya")
     visit_on: date | None = Field(None, description="Khaali = aaj")
     device_time: datetime | None = None
-    lat: Lat | None = None
-    lng: Lng | None = None
     note: str | None = Field(None, max_length=300, description="Jaise: ghar band, baad me dega")
 
 
@@ -452,7 +465,9 @@ class VisitOut(ORMModel):
 
 class SyncItem(BaseModel):
     client_id: uuid.UUID
-    type: Literal["payment", "visit", "customer_location"]
+    # customer = naya customer (+ khate) bina net; account = naya khata; customer_mobile = mobile daala;
+    # customer_location = purane phone se (ab GPS nahi — chupchap ok)
+    type: Literal["payment", "visit", "customer", "account", "customer_mobile", "customer_location"]
     data: dict
     device_time: datetime | None = None
 
@@ -480,13 +495,13 @@ class SyncPushOut(BaseModel):
 
 class CustomerSync(ORMModel):
     id: int
+    client_id: uuid.UUID | None = None
     name: str
-    mobile: str
+    mobile: str | None
+    qr_code: str | None = None
     village: str | None
     address: str | None
     dob: date | None = None
-    home_lat: Decimal | None
-    home_lng: Decimal | None
     photo_url: str | None
     collector_id: int | None
     collector_name: str | None = None
@@ -513,13 +528,14 @@ class SyncPullOut(BaseModel):
     visits: list[VisitOut] = []
     scope_customer_ids: list[int] | None = None  # phone me sirf yahi customer rakho (baaki hatao)
     templates: dict[str, str] = {}  # paisa_jama / kam_diya: phone bina net message bana sake
-    skip_sundays: bool = False  # phone ka offline hisaab (andaza) isi se
+    skip_sundays: bool = False  # phone ka offline hisaab isi se
+    claims: dict[int, Decimal] = {}  # customer id => "Online diya" jo statement me aana baaki
     server_time: datetime
 
 
 class AlertOut(BaseModel):
     payment: PaymentOut
-    labels: list[str]  # Hinglish, jaise "Advance limit se aage"
+    labels: list[str]  # Hinglish, jaise "Collector ne entry badli"
 
 
 # ---------------------------------------------------------------- bank statement (B6)
@@ -575,7 +591,8 @@ class BankTxnOut(ORMModel):
 
 
 class LinkIn(BaseModel):
-    rd_account_id: int
+    customer_id: int | None = None
+    rd_account_id: int | None = Field(None, description="Purana app: is khate ka customer")
     save_payer: bool = Field(True, description="Agli baar is bhejne wale ka paisa apne aap isi customer me")
     reason: str | None = Field(None, description="Band account me jodna ho to wajah zaroori")
 
@@ -626,7 +643,7 @@ class MessageOut(ORMModel):
     id: int
     customer_id: int
     customer_name: str | None = None
-    mobile: str | None = None
+    mobile: str | None = None  # khaali => link nahi (pehle mobile daalein)
     payment_id: int | None
     type: str
     type_label: str = ""
@@ -660,7 +677,9 @@ class CountOut(BaseModel):
 class HandoverIn(BaseModel):
     amount: Money = Field(description="0 se zyada")
     note: str | None = Field(None, max_length=300)
-    collector_id: int | None = Field(None, description="Sirf admin: kis vasuli wale se liya (turant confirm)")
+    collector_id: int | None = Field(None, description="Sirf admin: kis collector se liya (turant confirm)")
+    received_amount: Amount | None = Field(None, description="Sirf admin: asal me kitna mila (khaali = amount). "
+                                                             "Kam mila => farak laal")
 
 
 class HandoverConfirmIn(BaseModel):
@@ -728,7 +747,7 @@ class MyPaymentOut(BaseModel):
     """Customer ko dikhne wali entry (kisne li, kab, cash/online, Edited)."""
 
     id: int
-    rd_account_id: int
+    rd_account_id: int | None
     amount: Money
     mode: str
     received_on: date
@@ -739,8 +758,10 @@ class MyPaymentOut(BaseModel):
 
 class MeOut(BaseModel):
     name: str
-    mobile: str
+    mobile: str | None
+    qr_code: str | None = None
     village: str | None
+    claims_pending: Decimal = Decimal("0")
     accounts: list[AccountOut]
 
 
@@ -791,7 +812,7 @@ class PoRow(BaseModel):
 
     rd_account_id: int
     customer_name: str
-    qr_code: str
+    qr_code: str | None
     po_account_no: str | None
     aslaas_no: str | None
     post_office_name: str | None
@@ -810,7 +831,7 @@ class PoReadyOut(Page[PoRow]):
 class PoShortRow(BaseModel):
     rd_account_id: int
     customer_name: str
-    qr_code: str
+    qr_code: str | None
     po_account_no: str | None
     month: str  # YYYY-MM
     collected: Amount
@@ -820,7 +841,7 @@ class PoShortRow(BaseModel):
 class PoWarningRow(BaseModel):
     rd_account_id: int
     customer_name: str
-    qr_code: str
+    qr_code: str | None
     po_account_no: str | None
     late_streak: int  # lagatar kitne mahine late
     message: str
@@ -829,7 +850,7 @@ class PoWarningRow(BaseModel):
 class PoClosingRow(BaseModel):
     rd_account_id: int
     customer_name: str
-    qr_code: str
+    qr_code: str | None
     po_account_no: str | None
     installments_done: str
     maturity_date: date | None
@@ -873,6 +894,56 @@ class DepositOut(ORMModel):
     created_at: datetime
 
 
+class SplitRow(BaseModel):
+    """Split ke liye ek khata: agli jama na hui kisht se. months = kitne mahine (pichhle mahine wale me badal
+    sakte hain)."""
+
+    rd_account_id: int
+    customer_name: str
+    po_account_no: str
+    aslaas_no: str | None
+    monthly_amount: Amount
+    from_month: str  # agli jama baaki kisht (YYYY-MM)
+    months: int  # sujhav: pichhle mahine tak ki saari baaki kisht (kam se kam 1)
+    overdue: bool  # due date is mahine se pehle ki => "kitne mahine" box
+
+
+class SplitItemIn(BaseModel):
+    rd_account_id: int
+    months: int = Field(1, ge=1, le=12)
+
+
+class SplitIn(BaseModel):
+    items: list[SplitItemIn] = Field(min_length=1, max_length=500)
+    on: date | None = Field(None, description="Jama ki date (fee isi se). Khaali = aaj")
+
+
+class SplitGroupItem(BaseModel):
+    rd_account_id: int
+    customer_name: str
+    po_account_no: str
+    aslaas_no: str | None
+    from_month: str
+    months: int
+    amount: Amount  # muldhan (mahine x kisht)
+    default_fee: Amount
+
+
+class SplitGroup(BaseModel):
+    no: int
+    items: list[SplitGroupItem]
+    amount: Amount  # muldhan jod (max 20,000)
+    default_fee: Amount  # fee upar ja sakti hai
+    total: Amount
+
+
+class SplitOut(BaseModel):
+    groups: list[SplitGroup]
+    limit: Amount
+    total_amount: Amount
+    total_fee: Amount
+
+
 class PoMessageIn(BaseModel):
     rd_account_id: int
     type: Literal["default_fee", "maturity"]
@@ -902,6 +973,24 @@ class DashboardOut(BaseModel):
     handovers_pending: int
     defaulted_accounts: int
     po_ready: int  # Post Office jama ke liye ready khate
+    # alag card (client 11-12-2026)
+    statement_matched_today: Amount = Decimal("0")  # aaj ki tareekh ke bank credit jo jud gaye
+    bank_unknown_amount: Amount = Decimal("0")  # pehchaan baaki ka ₹
+    claims_pending: Amount = Decimal("0")  # collector "Online diya" — statement aana baaki
+    claims_pending_count: int = 0
+    new_accounts_month: int = 0  # is mahine khule naye khate
+    collectors: list["DashCollectorRow"] = []
+
+
+class DashCollectorRow(BaseModel):
+    """Aaj: collector kitna laya / admin ko kitna mila / farak; aur kul haath me."""
+
+    collector_id: int
+    collector_name: str
+    laya: Amount  # aaj ki cash entry
+    mila: Amount  # aaj admin ko mila (confirm)
+    farak: Amount  # laya - mila
+    cash_in_hand: Amount
 
 
 class DayMoneyOut(MoneyTotals):
@@ -926,7 +1015,6 @@ class CollectorReportOut(BaseModel):
     online_claims: int
     nahi_diya: int
     time_farak: int
-    far_entries: int  # ghar se 500 m se door
     cash_in_hand: Amount = Decimal("0")
 
 
@@ -936,20 +1024,14 @@ class CollectorDayRow(BaseModel):
     result: str  # cash | online | nahi_diya | chhoota
     cash: Amount
     baaki: Amount
-    lat: Decimal | None
-    lng: Decimal | None
-    home_lat: Decimal | None
-    home_lng: Decimal | None
-    distance_m: int | None
-    far: bool
 
 
 class BaakiRow(BaseModel):
     rd_account_id: int
     customer_id: int
     customer_name: str
-    mobile: str
-    qr_code: str
+    mobile: str | None
+    qr_code: str | None
     status: str
     baaki: Amount
     late_streak: int
@@ -961,8 +1043,8 @@ class KhataRow(BaseModel):
     rd_account_id: int
     customer_id: int
     customer_name: str
-    mobile: str
-    qr_code: str
+    mobile: str | None
+    qr_code: str | None
     po_account_no: str | None
     sb_account_no: str | None
     rd_passbook_with: str | None
@@ -993,3 +1075,18 @@ class AuditOut(ORMModel):
 
 class ShareLinkOut(BaseModel):
     url: str  # bina login khata dekhne ka link
+
+
+DashboardOut.model_rebuild()
+
+
+class NewAccountRow(BaseModel):
+    """Is mahine khule naye khate (Home card par tap)."""
+
+    rd_account_id: int
+    customer_id: int
+    customer_name: str
+    label: str
+    monthly_amount: Amount
+    opening_date: date
+    created_by_name: str | None

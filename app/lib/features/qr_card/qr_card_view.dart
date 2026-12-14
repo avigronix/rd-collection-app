@@ -67,7 +67,6 @@ class QrCardView extends GetView<QrCardController> {
       );
 
   Widget _card(Map<String, dynamic> qr) {
-    final a = controller.account.value;
     return Container(
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
@@ -102,7 +101,7 @@ class QrCardView extends GetView<QrCardController> {
                 textAlign: TextAlign.center,
                 style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.text)),
             const SizedBox(height: 4),
-            Text(S.qrCode(qr['code'] as String, a == null ? '' : Fmt.rupees(a.daily)),
+            Text(S.qrCode(qr['code'] as String, controller.dailyTotal.value.isEmpty ? '' : Fmt.rupees(controller.dailyTotal.value)),
                 style: const TextStyle(color: AppColors.muted, fontSize: 15)),
             const SizedBox(height: 14),
             Container(

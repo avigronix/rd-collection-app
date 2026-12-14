@@ -12,20 +12,21 @@ from sqlalchemy.orm import Session
 
 from app import crud
 from app.auth import now_utc
-from app.logic.allocation import BAND, ZERO, account_summaries, rupees
+from app.logic.allocation import BAND, ZERO, account_label, account_summaries, customer_accounts, rupees
 from app.logic.dates import today_india
+from app.logic.qr_code import ensure_customer_code
 from app.models import Customer, Message, Payment, RdAccount, User
 
 # type: (label, default text)
 TEMPLATES = {
     "paisa_jama": ("Paisa jama",
-                   "{naam} ji, RD A/c {code} me {amount} jama ({mode}), {date}. Liya: {liya}. "
+                   "{naam} ji, RD me {amount} jama ({mode}), {date}. Liya: {liya}. {hisaab}. "
                    "Is mahine: {mahina_jama} / {mahina_yog} · Baaki {mahina_shesh}"),
     "kam_diya": ("Kam diya",
-                 "{naam} ji, RD A/c {code} me {amount} jama ({mode}), {date}. Liya: {liya}. "
+                 "{naam} ji, RD me {amount} jama ({mode}), {date}. Liya: {liya}. {hisaab}. "
                  "Aaj tak {baaki} baaki. Is mahine: {mahina_jama} / {mahina_yog}"),
     "reminder": ("Reminder",
-                 "{naam} ji, RD A/c {code} me aaj tak {baaki} baaki hai. Kripya jama karein. "
+                 "{naam} ji, aapke RD me aaj tak {baaki} baaki hai. Kripya jama karein. "
                  "QR se dein to note me {code} rahe."),
     "default_fee": ("Default fee",
                     "{naam} ji, RD A/c {code} ki {mahine} mahine ki kisht late hai. Post Office default fee "
@@ -37,7 +38,7 @@ TEMPLATES = {
     "maturity": ("Maturity", "{naam} ji, RD A/c {code} {maturity} ko poora (maturity) ho raha hai. "
                              "Passbook ke saath milein."),
     "entry_edit": ("Entry badli",
-                   "{naam} ji, RD A/c {code} ki {date} ki entry {old} se {new} ki gayi. "
+                   "{naam} ji, RD ki {date} ki entry {old} se {new} ki gayi. "
                    "Is mahine: {mahina_jama} / {mahina_yog}"),
 }
 # app ke tabs: Sab / Jama / Reminder / Edited
@@ -71,7 +72,10 @@ def fill(text: str, values: dict) -> str:
     return re.sub(r"\{(\w+)\}", lambda m: str(values.get(m[1], m[0])), text)
 
 
-def send_link(channel: str, mobile: str, text: str) -> str:
+def send_link(channel: str, mobile: str | None, text: str) -> str:
+    """Mobile nahi => khaali link (app "Pehle mobile daalein" dikhati hai)."""
+    if not mobile:
+        return ""
     if channel == "sms":
         return f"sms:+91{mobile}?body={quote(text)}"
     return f"https://wa.me/91{mobile}?text={quote(text)}"
@@ -79,8 +83,9 @@ def send_link(channel: str, mobile: str, text: str) -> str:
 
 def account_values(db: Session, account: RdAccount, customer: Customer) -> dict:
     s = account_summaries(db, [account])[account.id]
+    code = ensure_customer_code(db, customer) or account.qr_code or account_label(account)
     return {
-        "naam": customer.name, "code": account.qr_code, "po_no": account.po_account_no or "",
+        "naam": customer.name, "code": code, "po_no": account.po_account_no or "",
         "monthly": rupees(account.monthly_amount), "daily": rupees(account.daily_amount),
         "opening": dmy(account.opening_date), "maturity": dmy(account.maturity_date),
         "mahina": today_india().strftime("%b %Y"), "baaki": rupees(s["baaki"]),
@@ -105,15 +110,41 @@ def add_message(db: Session, customer: Customer, type_: str, values: dict, *, pa
     return crud.create(db, Message, data, commit=False)
 
 
+def customer_values(db: Session, customer: Customer) -> dict:
+    """Customer ke saare chalu khaton ka jod (entry / reminder message). code = customer ka QR code."""
+    accounts = [a for a in customer_accounts(db, customer.id) if a.status not in BAND]
+    sums = account_summaries(db, accounts)
+    first = accounts[0] if accounts else None
+
+    def total(key):
+        return sum((sums[a.id][key] for a in accounts), ZERO)
+
+    code = ensure_customer_code(db, customer) or (first and (first.qr_code or account_label(first))) or ""
+    return {
+        "naam": customer.name, "code": code, "po_no": ", ".join(a.po_account_no for a in accounts if a.po_account_no),
+        "monthly": rupees(sum((a.monthly_amount for a in accounts), ZERO)),
+        "daily": rupees(sum((a.daily_amount for a in accounts), ZERO)),
+        "opening": dmy(first.opening_date) if first else "", "maturity": dmy(first.maturity_date) if first else "",
+        "mahina": today_india().strftime("%b %Y"), "baaki": rupees(total("baaki")),
+        "aaj_baaki": rupees(max(total("today_due") - total("today_paid"), ZERO)),
+        "mahina_jama": rupees(total("month_jama")), "mahina_yog": rupees(total("month_yog")),
+        "mahina_shesh": rupees(total("month_shesh")),
+        "_short": total("baaki") > 0,  # aaj tak kuch baaki => "kam diya"
+    }
+
+
 def payment_values(db: Session, payment: Payment) -> tuple[Customer, dict]:
-    account = crud.get(db, RdAccount, payment.rd_account_id)
-    customer = crud.get(db, Customer, account.customer_id)
+    customer = crud.get(db, Customer, payment.customer_id)
     liya = "Online"
     if payment.mode == "cash" and payment.collected_by:
         liya = crud.get(db, User, payment.collected_by).name
-    values = account_values(db, account, customer)
+    values = customer_values(db, customer)
+    from app.routers.payments import payment_text
+    from app.models import Allocation
+    parts = crud.list_all(db, Allocation, filters={"payment_id": payment.id})
+    text = payment_text(db, payment, parts)
     values.update(amount=rupees(payment.amount), mode="Cash" if payment.mode == "cash" else "Online",
-                  date=dmy(payment.received_on), liya=liya)
+                  date=dmy(payment.received_on), liya=liya, hisaab=text.split(" = ", 1)[-1])
     return customer, values
 
 
@@ -154,21 +185,21 @@ def account_message(db: Session, account: RdAccount, type_: str = "naya_account"
 
 
 def make_reminders(db: Session) -> int:
-    """Har chalu account jiska aaj tak kuch baaki hai => reminder (agar us customer ka reminder pehle se
-    pending nahi). Does not commit."""
+    """Har customer jiske chalu khaton me aaj tak kuch baaki hai => ek reminder (sab khaton ka jod), agar us
+    customer ka reminder pehle se pending nahi. Does not commit."""
     accounts = [a for a in crud.list_all(db, RdAccount) if a.status not in BAND]
     summaries = account_summaries(db, accounts)
     waiting = {m.customer_id for m in crud.list_all(db, Message, filters={"type": "reminder", "status": "pending"})}
     made = 0
-    for account in accounts:
-        if summaries[account.id]["baaki"] <= 0 or account.customer_id in waiting:
+    for customer_id in dict.fromkeys(a.customer_id for a in accounts if summaries[a.id]["baaki"] > 0):
+        if customer_id in waiting:
             continue
-        customer = crud.get(db, Customer, account.customer_id)
+        customer = crud.get(db, Customer, customer_id)
         if not customer.active:
             continue
-        values = account_values(db, account, customer)
+        values = customer_values(db, customer)
         values.pop("_short")
         add_message(db, customer, "reminder", values)
-        waiting.add(customer.id)
+        waiting.add(customer_id)
         made += 1
     return made

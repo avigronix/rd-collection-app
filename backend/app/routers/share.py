@@ -12,7 +12,7 @@ from app import crud
 from app.auth import require_role
 from app.config import settings
 from app.db import get_db
-from app.logic.allocation import account_summaries, rupees
+from app.logic.allocation import account_label, account_summaries, rupees
 from app.logic.dates import today_india
 from app.models import Customer, Payment, RdAccount, User
 from app.routers.payments import with_names
@@ -74,7 +74,7 @@ def public_khata(token: str, db: Session = Depends(get_db)):
         baaki = (f'<span class="baaki">{rupees(s["baaki"])}</span>' if s["baaki"] > 0
                  else '<span class="ok">Kuch baaki nahi</span>')
         blocks.append(
-            f'<div class="card"><h2>RD {e(a.qr_code)}</h2>'
+            f'<div class="card"><h2>{e(account_label(a))}</h2>'
             f'<div class="row"><span>Har mahina</span><b>{rupees(a.monthly_amount)}</b></div>'
             f'<div class="row"><span>Is mahine jama</span><b>{rupees(s["month_jama"])} / {rupees(s["month_yog"])}</b>'
             f'</div><div class="row"><span>Aaj tak baaki</span>{baaki}</div>'

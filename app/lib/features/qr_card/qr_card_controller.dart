@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart';
 import 'package:get/get.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../core/formatters.dart';
 import '../../core/strings.dart';
 import '../../core/ui.dart';
 import '../../models/customer.dart';
@@ -16,20 +17,21 @@ import '../../services/local_db.dart';
 import '../../services/sync_service.dart';
 import '../../widgets/states.dart';
 
-/// QR card: UPI link server se (owner ki UPI ID Settings me); ek baar aaya to phone me rehta hai (offline bhi).
+/// QR card — CUSTOMER ka ek QR (saare khaton ka paisa isi se). UPI link server se (owner ki UPI ID Settings me);
+/// ek baar aaya to phone me rehta hai (offline bhi). id = customer id (customer khud: /api/me/qr).
 class QrCardController extends GetxController {
   late final int id = int.parse(Get.parameters['id'] ?? '0');
 
   final cardKey = GlobalKey();
-  final account = Rxn<RdAccount>();
   final customer = Rxn<Customer>();
+  final dailyTotal = ''.obs; // saare chalu khaton ka roz
   final qr = Rxn<Map<String, dynamic>>();
   final error = ''.obs;
   final sharing = false.obs;
 
   ApiService get _api => Get.find<ApiService>();
   LocalDb get _db => Get.find<LocalDb>();
-  String get _cacheKey => 'qr_$id';
+  String get _cacheKey => 'cqr_$id';
 
   @override
   void onInit() {
@@ -42,16 +44,15 @@ class QrCardController extends GetxController {
   Future<void> load() async {
     error.value = '';
     if (_isCustomer) return _loadForCustomer();
-    final rows = await _db.query('rd_accounts', where: 'id = ?', args: [id]);
-    if (rows.isNotEmpty) {
-      account.value = RdAccount.fromDb(rows.first);
-      final c = await _db.query('customers', where: 'id = ?', args: [account.value!.customerId]);
-      if (c.isNotEmpty) customer.value = Customer.fromDb(c.first);
-    }
+    final rows = await _db.query('customers', where: 'id = ?', args: [id]);
+    if (rows.isNotEmpty) customer.value = Customer.fromDb(rows.first);
+    final accs = await _db.query('rd_accounts', where: 'customer_id = ?', args: [id]);
+    final open = accs.map(RdAccount.fromDb).where((a) => !a.isBand);
+    dailyTotal.value = Fmt.paiseToText(open.fold(0, (s, a) => s + (Fmt.toPaise(a.daily) ?? 0)));
     final cached = await _db.getMeta(_cacheKey);
     if (cached != null) qr.value = Map<String, dynamic>.from(jsonDecode(cached) as Map);
     try {
-      final data = await _api.getQr(id);
+      final data = await _api.getCustomerQr(id);
       qr.value = data;
       await _db.setMeta(_cacheKey, jsonEncode(data));
     } on AppError catch (e) {
@@ -59,13 +60,13 @@ class QrCardController extends GetxController {
     }
   }
 
-  /// Customer ka apna QR: account + naam pichhli screen se (arguments), QR /api/me se.
+  /// Customer ka apna QR: naam pichhli screen se (arguments), QR /api/me/qr se.
   Future<void> _loadForCustomer() async {
     final args = Get.arguments is Map ? Get.arguments as Map : const {};
-    if (args['account'] != null) account.value = RdAccount(Map<String, dynamic>.from(args['account'] as Map));
     customer.value = Customer({'id': 0, 'name': args['name'] ?? ''});
+    dailyTotal.value = '${args['daily'] ?? ''}';
     try {
-      qr.value = await _api.myQr(id);
+      qr.value = await _api.myQr();
     } on AppError catch (e) {
       error.value = e.message;
     }
@@ -74,13 +75,12 @@ class QrCardController extends GetxController {
   bool get canRegenerate => Get.find<AuthService>().user.value?.isAdmin ?? false;
   final regenerating = false.obs;
 
-  /// Admin: naya QR code (purana band). Phone ka account + QR dono naye.
+  /// Admin: naya QR code (purana chhapa QR band). Phone ka customer + QR dono naye.
   Future<void> regenerate() async {
     if (regenerating.value) return;
     regenerating.value = true;
     try {
-      final acc = await _api.regenerateQr(id);
-      await Get.find<SyncService>().saveAccount(acc);
+      await Get.find<SyncService>().saveCustomer(await _api.regenerateCustomerQr(id));
       await _db.setMeta(_cacheKey, null);
       qr.value = null;
       await load();

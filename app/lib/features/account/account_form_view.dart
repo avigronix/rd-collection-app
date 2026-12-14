@@ -65,7 +65,7 @@ class AccountFormView extends GetView<AccountFormController> {
             child: Text(controller.warning.value, style: const TextStyle(color: AppColors.cashChipText)),
           ),
         gap,
-        _date(context, S.openingDate, controller.opening.value, (d) => controller.opening.value = d!),
+        _date(context, S.openingDate, controller.opening.value, (d) => controller.setOpening(d!)),
         gap,
         _date(
           context,
@@ -79,6 +79,8 @@ class AccountFormView extends GetView<AccountFormController> {
         _text(controller.poNo, S.poAccountNo, 'po', error: errs['po'], keyboard: TextInputType.number, digits: 12),
         gap,
         _text(controller.aslaas, S.aslaasNo, 'aslaas'),
+        gap,
+        _text(controller.holder, S.holderName, 'holder', helper: S.holderHelp),
         gap,
         _text(controller.postOffice, S.postOfficeName, 'post-office'),
         gap,
@@ -131,6 +133,14 @@ class AccountFormView extends GetView<AccountFormController> {
             digits: 2,
             helper: S.oldInstallmentsInfo,
           ),
+        if (controller.oldAccount.value && !controller.isEdit) ...[
+          const SizedBox(height: 8),
+          _money(controller.openingJama, S.openingJama, 'opening-jama', controller.fieldErrors['opening_jama']),
+          const Padding(
+            padding: EdgeInsets.only(top: 4),
+            child: Text(S.openingJamaInfo, style: TextStyle(color: AppColors.muted, fontSize: 12)),
+          ),
+        ],
         const SizedBox(height: 8),
         Row(
           children: [

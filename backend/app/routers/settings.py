@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from app import crud
 from app.auth import require_role
 from app.db import get_db
-from app.logic.allocation import reallocate_account
+from app.logic.allocation import reallocate_customer
 from app.logic.messages import TEMPLATES, allowed_placeholders, placeholders, template_text
 from app.models import RdAccount, User
 from app.schemas import SettingsIn, SettingsOut
@@ -83,8 +83,8 @@ def update_settings(body: SettingsIn, admin: User = Depends(admin_only), db: Ses
 
     if "skip_sundays" in new:  # due ke din badle => har account ka hisaab dobara (paisa kabhi kho nahi)
         db.flush()
-        for account in crud.list_all(db, RdAccount):
-            reallocate_account(db, account)
+        for customer_id in {a.customer_id for a in crud.list_all(db, RdAccount, only_active=False)}:
+            reallocate_customer(db, customer_id)
     if new:
         crud.add_audit(db, user_id=admin.id, table_name="settings", row_id=0, action="update",
                        old_values=old, new_values=new)

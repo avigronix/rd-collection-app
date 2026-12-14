@@ -1,12 +1,16 @@
-"""Online payment milan (root CLAUDE.md 4.4). For each CREDIT of the statement, in this order:
+"""Online payment milan (root CLAUDE.md 4.4). Paisa CUSTOMER me judta hai (ek customer = ek QR); uske saare
+chalu khaton me purane din pehle (allocation ka ek hi niyam). For each CREDIT of the statement, in this order:
 
-1. UTR already saved              -> skip (no double)
-2. note has a QR code (641193R1)   -> that account (band account -> "Pehchaan baaki", note "Account band hai")
-3. payer known (naam + bank + UPI) -> that customer; many accounts -> the one with the oldest unpaid day
-4. vasuli wale ka "Online diya" dava: same amount, date +-2 days, exactly ONE such dava -> that account
+1. UTR already saved              -> skip (no double) — roz 1 tareekh se aaj tak ki statement daalo, chalega
+2. note has a QR code              -> that customer (customer code 76641193 ya purana khate wala 641193R1)
+                                      (saare khate band -> "Pehchaan baaki", note "Customer ke saare khate band hain")
+3. payer known (naam + bank + UPI) -> that customer
+4. collector ka "Online diya" dava: same amount, date +-2 days, exactly ONE such customer -> that customer
 5. else "Pehchaan baaki" + suggestion (naam milta hai / dava) -> admin "Haan, jodo" (payer saved) or "RD nahi"
+Tukdon me paisa (dukaan ke grahak ₹200, ₹218...): har credit alag entry, sab jud ke hisaab poora.
 Also: same date + same payer + same amount (different UTR) -> "check karein" (warning only).
-Matched credits become ONLINE payments (collected_by empty) through the normal allocation rule.
+Matched credits become ONLINE payments (collected_by empty). Collector ka dava "matched" jab us customer ka
+online paisa (±2 din me) dave jitna ho jaye.
 """
 import re
 import uuid
@@ -18,11 +22,11 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app import crud
-from app.logic.allocation import BAND, ZERO, account_dues, paid_by_day
+from app.logic.allocation import BAND, ZERO
 from app.logic.hdfc_parser import Credit
 from app.models import BankTxn, Customer, Payer, Payment, RdAccount, User, Visit
 
-CODE_RE = re.compile(r"\d{6}[A-Z]\d")
+CODE_RE = re.compile(r"(?=(\d{6}[A-Z]\d|\d{7}[0-9A-Z]))")  # har 8 akshar ki khidki (overlap bhi)
 CLAIM_DAYS = 2  # dava aur bank date me kitne din ka farak chalega
 NAME_MATCH = 0.6  # suggestion ke liye naam kitna milna chahiye (0-1)
 UTR_NAMESPACE = uuid.UUID("6f1c3c2e-6a51-4f3e-9d5b-0b8a7d1e2c11")  # same UTR => same payment client_id
@@ -55,30 +59,21 @@ def name_score(a: str | None, b: str | None) -> float:
     return SequenceMatcher(None, " ".join(sorted(a.split())), " ".join(sorted(b.split()))).ratio()
 
 
-def code_account(db: Session, note: str | None) -> RdAccount | None:
+def code_customer(db: Session, note: str | None) -> tuple[Customer, str] | None:
+    """Note me QR code: customer ka (nayi) ya purane khate ka. Returns (customer, code)."""
     text = re.sub(r"\s+", "", (note or "").upper())
-    for code in CODE_RE.findall(text):
-        account = crud.get_by(db, RdAccount, qr_code=code)
-        if account:
-            return account
+    codes = list(dict.fromkeys(CODE_RE.findall(text)))
+    if not codes:
+        return None
+    for c in crud.list_all(db, Customer, where=[Customer.qr_code.in_(codes)], only_active=False):
+        return c, c.qr_code
+    for a in crud.list_all(db, RdAccount, where=[RdAccount.qr_code.in_(codes)], only_active=False):
+        return crud.get(db, Customer, a.customer_id), a.qr_code
     return None
 
 
-def oldest_unpaid_day(db: Session, account: RdAccount) -> date:
-    dues = account_dues(db, account)
-    if not dues:
-        return date.max
-    days = sorted(dues)
-    paid = paid_by_day(db, account.id, days[0], days[-1])
-    return next((d for d in days if paid.get(d, ZERO) < dues[d]), date.max)
-
-
-def best_account(db: Session, customer_id: int) -> RdAccount | None:
-    """Customer ke chalu accounts me se jiska sabse purana din baaki hai."""
-    accounts = [a for a in crud.list_all(db, RdAccount, filters={"customer_id": customer_id}) if a.status not in BAND]
-    if not accounts:
-        return None
-    return min(accounts, key=lambda a: (oldest_unpaid_day(db, a), a.serial_no))
+def has_open_account(db: Session, customer_id: int) -> bool:
+    return any(a.status not in BAND for a in crud.list_all(db, RdAccount, filters={"customer_id": customer_id}))
 
 
 def suggest_by_name(db: Session, payer_name: str | None) -> tuple[Customer | None, float]:
@@ -101,14 +96,14 @@ def open_claims(db: Session, amount, on: date) -> list[Visit]:
 # ---------------------------------------------------------------- link (used by auto match and admin "Haan, jodo")
 
 
-def link_txn(db: Session, admin: User, txn: BankTxn, account: RdAccount, *, save_payer: bool,
+def link_txn(db: Session, admin: User, txn: BankTxn, customer: Customer, *, save_payer: bool,
              note: str, reason: str | None = None) -> Payment:
-    """Bank credit -> online payment of this account. Money is already in the bank, so allocation never
+    """Bank credit -> online payment of this customer. Money is already in the bank, so allocation never
     refuses (flags instead). Does not commit."""
     from app.routers.payments import create_payment  # here: payments router imports a lot
     from app.schemas import PaymentIn
 
-    body = PaymentIn(client_id=uuid.uuid5(UTR_NAMESPACE, txn.utr), rd_account_id=account.id, amount=txn.amount,
+    body = PaymentIn(client_id=uuid.uuid5(UTR_NAMESPACE, txn.utr), customer_id=customer.id, amount=txn.amount,
                      mode="online", received_on=txn.txn_date, reason=reason,
                      note=f"Bank UTR {txn.utr}" + (f" · {txn.payer_name}" if txn.payer_name else ""))
     out = create_payment(db, admin, body, device_id=None, save=False, never_refuse=True)
@@ -116,21 +111,46 @@ def link_txn(db: Session, admin: User, txn: BankTxn, account: RdAccount, *, save
     if payment.bank_txn_id is None:
         crud.update(db, Payment, payment.id, {"bank_txn_id": txn.id}, commit=False)
     crud.update(db, BankTxn, txn.id, {"status": "matched", "payment_id": payment.id, "match_note": note,
-                                      "suggested_customer_id": account.customer_id,
-                                      "suggested_account_id": account.id}, commit=False)
+                                      "suggested_customer_id": customer.id, "suggested_account_id": None},
+                commit=False)
     if save_payer and txn.payer_name and txn.payer_bank and txn.payer_vpa_masked:
         key = {"payer_name": txn.payer_name, "payer_bank": txn.payer_bank, "payer_vpa_masked": txn.payer_vpa_masked}
         payer = find_payer(db, txn.payer_name, txn.payer_bank, txn.payer_vpa_masked, active_only=False)
         if payer is None:
-            crud.create(db, Payer, {**key, "customer_id": account.customer_id}, commit=False)
-        elif payer.customer_id != account.customer_id or not payer.active:
-            crud.update(db, Payer, payer.id, {"customer_id": account.customer_id, "active": True}, commit=False)
-    for claim in open_claims(db, txn.amount, txn.txn_date):  # vasuli wale ka dava bhi poora
-        if claim.rd_account_id == account.id or (claim.rd_account_id is None
-                                                  and claim.customer_id == account.customer_id):
-            crud.update(db, Visit, claim.id, {"claim_status": "matched", "bank_txn_id": txn.id}, commit=False)
-            break
+            crud.create(db, Payer, {**key, "customer_id": customer.id}, commit=False)
+        elif payer.customer_id != customer.id or not payer.active:
+            crud.update(db, Payer, payer.id, {"customer_id": customer.id, "active": True}, commit=False)
+    settle_claims(db, customer.id, txn)
     return payment
+
+
+def settle_claims(db: Session, customer_id: int, txn: BankTxn) -> None:
+    """Collector ke "Online diya ₹X" dave: us customer ka online paisa (dave ke din ±2 din me) dave jitna ho
+    gaya => matched (purane dave pehle; ek rupaya do dave me nahi ginta)."""
+    claims = crud.list_all(db, Visit, filters={"customer_id": customer_id, "result": "online"},
+                           where=[Visit.claim_status.in_(["pending", "not_found"])], order_by=[Visit.visit_on])
+    if not claims:
+        return
+    low = min(c.visit_on for c in claims) - timedelta(days=CLAIM_DAYS)
+    high = max(c.visit_on for c in claims) + timedelta(days=CLAIM_DAYS)
+    pays = crud.list_all(db, Payment, filters={"customer_id": customer_id, "mode": "online"},
+                         where=[Payment.received_on >= low, Payment.received_on <= high],
+                         order_by=[Payment.received_on, Payment.id])
+    used = {v.bank_txn_id for v in crud.list_all(db, Visit, filters={"customer_id": customer_id,
+                                                                     "claim_status": "matched"})} - {None}
+    free = [p for p in pays if p.bank_txn_id not in used]
+    for claim in claims:
+        window = [p for p in free if abs((p.received_on - claim.visit_on).days) <= CLAIM_DAYS]
+        got, take = ZERO, []
+        for p in window:
+            if got >= claim.amount:
+                break
+            got += p.amount
+            take.append(p)
+        if got >= claim.amount:
+            crud.update(db, Visit, claim.id, {"claim_status": "matched",
+                                              "bank_txn_id": take[-1].bank_txn_id or txn.id}, commit=False)
+            free = [p for p in free if p not in take]
 
 
 # ---------------------------------------------------------------- one credit
@@ -155,52 +175,47 @@ def match_credit(db: Session, admin: User, credit: Credit, statement_id: int | N
             for t in twins:
                 crud.update(db, BankTxn, t.id, {"possible_duplicate": True}, commit=False)
 
-    def unknown(note: str, customer_id: int | None = None, account_id: int | None = None) -> str:
+    def unknown(note: str, customer_id: int | None = None) -> str:
         crud.update(db, BankTxn, txn.id, {"match_note": note, "suggested_customer_id": customer_id,
-                                          "suggested_account_id": account_id}, commit=False)
+                                          "suggested_account_id": None}, commit=False)
         return "unknown"
 
-    def try_link(account: RdAccount, note: str, save_payer: bool) -> str:
+    def try_link(customer: Customer, note: str, save_payer: bool) -> str:
+        if not has_open_account(db, customer.id):
+            return unknown("Customer ke saare khate band hain", customer.id)
         try:
             with db.begin_nested():
-                link_txn(db, admin, txn, account, save_payer=save_payer, note=note)
+                link_txn(db, admin, txn, customer, save_payer=save_payer, note=note)
             return "matched"
-        except HTTPException as e:  # e.g. date before account opening
-            return unknown(f"Jod nahi paye: {e.detail}", account.customer_id, account.id)
+        except HTTPException as e:
+            return unknown(f"Jod nahi paye: {e.detail}", customer.id)
 
     # 2. QR code in the note
-    account = code_account(db, credit.note)
-    if account:
-        if account.status in BAND:
-            return unknown("Account band hai", account.customer_id, account.id)
-        return try_link(account, f"QR code {account.qr_code} se", save_payer=True)
+    found = code_customer(db, credit.note)
+    if found:
+        return try_link(found[0], f"QR code {found[1]} se", save_payer=True)
 
     # 3. known payer
     if credit.payer_name and credit.payer_bank and credit.payer_vpa_masked:
         payer = find_payer(db, credit.payer_name, credit.payer_bank, credit.payer_vpa_masked, active_only=True)
         if payer:
-            account = best_account(db, payer.customer_id)
-            if account is None:
-                return unknown("Customer ke saare account band hain", payer.customer_id)
-            return try_link(account, "Pehle se jude bhejne wale se", save_payer=False)
+            return try_link(crud.get(db, Customer, payer.customer_id), "Pehle se jude bhejne wale se",
+                            save_payer=False)
 
-    # 4. vasuli wale ka "online diya" dava
+    # 4. collector ka "online diya" dava
     claims = open_claims(db, credit.amount, credit.txn_date)
-    claim_keys = {(c.customer_id, c.rd_account_id) for c in claims}
-    if claims:
-        c = claims[0]
-        account = crud.get(db, RdAccount, c.rd_account_id) if c.rd_account_id else best_account(db, c.customer_id)
-        if len(claim_keys) > 1:
-            return unknown(f"Is amount ke {len(claim_keys)} dave hain — sahi customer chunein",
-                           c.customer_id, account.id if account else None)
-        if account and account.status not in BAND:
-            return try_link(account, "Collector ke 'Online diya' se", save_payer=True)
+    customers = {c.customer_id for c in claims}
+    if len(customers) > 1:
+        return unknown(f"Is amount ke {len(customers)} customer ke dave hain — sahi customer chunein",
+                       claims[0].customer_id)
+    if customers:
+        return try_link(crud.get(db, Customer, claims[0].customer_id), "Collector ke 'Online diya' se",
+                        save_payer=True)
 
     # 5. pehchaan baaki + naam se sujhav
     customer, score = suggest_by_name(db, credit.payer_name)
     if customer:
-        account = best_account(db, customer.id)
-        return unknown(f"Naam milta hai ({int(score * 100)}%)", customer.id, account.id if account else None)
+        return unknown(f"Naam milta hai ({int(score * 100)}%)", customer.id)
     return unknown("Customer nahi mila")
 
 

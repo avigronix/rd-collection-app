@@ -1,6 +1,8 @@
 """Offline sync (root CLAUDE.md section 5). App: pehle push, phir pull.
 
-PUSH  POST /api/sync/push  — phone ki baaki entries (payment / visit / customer_location).
+PUSH  POST /api/sync/push  — phone ki baaki cheezein (payment / visit / customer / account / customer_mobile).
+      Bina net bana customer: "customer" item (khaton ke saath). Usi phone ki entry customer_client_id se judti
+      hai. Same mobile ka customer pehle se ho => naya nahi banta, khate usi me jud jaate hain.
       Har item alag: ok + server_id, ya error. Same client_id dobara = ek hi (no double).
       Phone se aayi cash entry paise ke niyam ki wajah se KABHI reject nahi hoti (paisa le liya gaya hai):
       flag lagta hai aur admin ki Alerts list me dikhta hai.
@@ -23,12 +25,13 @@ from app.logic.allocation import FLAG_TIME, skip_sundays
 from app.logic.dates import INDIA, today_india
 from app.logic import messages
 from app.models import Customer, Device, Payment, RdAccount, Setting, User, Visit
-from app.routers.accounts import accounts_out
-from app.routers.customers import set_location
+from app.routers.accounts import accounts_out, create_account_row
+from app.routers.customers import claims_pending, create_customer_row, set_mobile
 from app.routers.payments import create_payment, with_names
 from app.routers.share import khata_url
 from app.routers.visits import create_visit
-from app.schemas import CustomerSync, LocationIn, PaymentIn, SyncItem, SyncPullOut, SyncPushIn, SyncPushOut, VisitIn
+from app.schemas import (AccountCreate, CustomerCreate, CustomerMobileIn, CustomerSync, PaymentIn, SyncItem,
+                         SyncPullOut, SyncPushIn, SyncPushOut, VisitIn)
 
 router = APIRouter(prefix="/api/sync", tags=["sync"])
 staff = require_role("admin", "collector")
@@ -63,7 +66,8 @@ def push_one(db: Session, user: User, item: SyncItem, device_id: str, flags: lis
         if body.received_on and body.received_on > today:  # phone ki date aage thi
             body = body.model_copy(update={"received_on": today})
             flags = flags + [FLAG_TIME] if time_alert and FLAG_TIME not in flags else flags
-        out = create_payment(db, user, body, device_id, save=False, never_refuse=True, flags=flags)
+        out = create_payment(db, user, body, device_id, save=False, never_refuse=True, flags=flags,
+                             from_sync=True)
         return {"server_id": out["id"], "flags": out["flags"]}
     if item.type == "visit":
         body = VisitIn.model_validate({**item.data, "client_id": item.client_id, "device_time": item.device_time})
@@ -72,10 +76,54 @@ def push_one(db: Session, user: User, item: SyncItem, device_id: str, flags: lis
             flags = flags + [FLAG_TIME] if time_alert and FLAG_TIME not in flags else flags
         out = create_visit(db, user, body, device_id, from_sync=True, flags=flags)
         return {"server_id": out["id"], "flags": out["flags"]}
-    # customer_location
-    loc = LocationIn.model_validate(item.data)
-    customer = set_location(db, user, int(item.data["customer_id"]), loc.lat, loc.lng)
-    return {"server_id": customer.id, "flags": None}
+    if item.type == "customer":
+        customer = push_customer(db, user, item)
+        return {"server_id": customer.id, "flags": None}
+    if item.type == "account":
+        data = {**item.data, "client_id": item.client_id}
+        customer = find_customer(db, user, data)
+        body = AccountCreate.model_validate({**data, "customer_id": customer.id})
+        return {"server_id": create_account_row(db, user, body, customer).id, "flags": None}
+    if item.type == "customer_mobile":
+        customer = find_customer(db, user, item.data)
+        mobile = CustomerMobileIn.model_validate(item.data).mobile
+        return {"server_id": set_mobile(db, user, customer.id, mobile).id, "flags": None}
+    return {"server_id": None, "flags": None}  # customer_location: purana phone (ab GPS nahi) — chhod do
+
+
+def find_customer(db: Session, user: User, data: dict) -> Customer:
+    """customer_id, ya isi phone par bina net bana customer (customer_client_id)."""
+    if data.get("customer_id") and int(data["customer_id"]) > 0:
+        customer = crud.get(db, Customer, int(data["customer_id"]))
+    else:
+        customer = crud.get_by(db, Customer, client_id=data.get("customer_client_id"))
+    if customer is None or (user.role == "collector" and customer.collector_id != user.id):
+        raise HTTPException(404, "Customer nahi mila")
+    return customer
+
+
+def push_customer(db: Session, user: User, item: SyncItem) -> Customer:
+    """Bina net bana customer (+ uske khate). Same mobile ka customer pehle se => usi me khate jodo."""
+    data = {k: v for k, v in item.data.items() if k != "accounts"}
+    body = CustomerCreate.model_validate({**data, "client_id": item.client_id})
+    customer = crud.get_by(db, Customer, client_id=item.client_id)
+    if customer is not None:
+        return customer  # phone ne dobara bheja (pichhli baar save ho gaya tha)
+    if body.mobile:
+        customer = crud.get_by(db, Customer, mobile=body.mobile)
+        if customer is not None:
+            if customer.client_id is None:  # isi phone ki baaki entries (customer_client_id) isi me judein
+                customer.client_id = item.client_id
+            crud.add_audit(db, user_id=user.id, table_name="customers", row_id=customer.id, action="same_mobile",
+                           new_values={"name": body.name, "mobile": body.mobile},
+                           reason="Phone par naya customer bana, same mobile pehle se tha — khate isi me jode")
+    if customer is None:
+        customer = create_customer_row(db, user, body)
+    db.flush()
+    for acc in item.data.get("accounts") or []:
+        acc_body = AccountCreate.model_validate({**acc, "customer_id": customer.id})
+        create_account_row(db, user, acc_body, customer)
+    return customer
 
 
 @router.post("/push", response_model=SyncPushOut)
@@ -175,8 +223,8 @@ def pull(
     new_day = since is None or since.astimezone(INDIA).date() < today_india()
     settings_changed = start is not None and crud.count(db, Setting, where=[Setting.updated_at > start]) > 0
     if not (new_day or settings_changed):  # same day: only accounts that changed or got new/edited payments
-        changed_payments = select(Payment.rd_account_id).where(Payment.updated_at > start)
-        acc_where.append(or_(RdAccount.updated_at > start, RdAccount.id.in_(changed_payments)))
+        changed_payments = select(Payment.customer_id).where(Payment.updated_at > start)
+        acc_where.append(or_(RdAccount.updated_at > start, RdAccount.customer_id.in_(changed_payments)))
     out["accounts"] = accounts_out(db, crud.list_all(db, RdAccount, where=acc_where, only_active=False))
 
     visit_where = account_scope(user, Visit.customer_id) + [Visit.visit_on >= from_day]
@@ -185,5 +233,6 @@ def pull(
     out["visits"] = crud.list_all(db, Visit, where=visit_where)
     out["templates"] = {t: messages.template_text(db, t) for t in ("paisa_jama", "kam_diya")}
     out["skip_sundays"] = skip_sundays(db)
+    out["claims"] = claims_pending(db, out["scope_customer_ids"])
     out["cursor"] = now.isoformat()
     return out

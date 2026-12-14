@@ -1,10 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Internet (sync), camera (Aadhaar scan), GPS (ghar/entry location) -->
+    <!-- Internet (sync), camera (Aadhaar scan). GPS/location nahi (client 11-12-2026) -->
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <uses-permission android:name="android.permission.CAMERA"/>
-    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
-    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
     <application
         android:label="Patel RD Saathi"
         android:name="${applicationName}"

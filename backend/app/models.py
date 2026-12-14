@@ -30,7 +30,6 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.db import Base
 
 Money = Numeric(12, 2)
-LatLng = Numeric(9, 6)
 
 
 class Common:
@@ -95,11 +94,13 @@ class Customer(Common, Base):
     __tablename__ = "customers"
 
     name: Mapped[str] = mapped_column(String(100), index=True)
-    mobile: Mapped[str] = mapped_column(String(15), unique=True)  # unique => index too
+    # khaali chal sakta hai: collector vasuli par baad me daal deta hai. Ek mobile = ek customer.
+    mobile: Mapped[str | None] = mapped_column(String(15), unique=True)  # unique => index too
+    # customer ka EK QR code (sab khaton ka). Mobile hone par banta hai; ek baar bana to kabhi nahi badalta.
+    qr_code: Mapped[str | None] = mapped_column(String(8), unique=True)
+    client_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, unique=True)  # phone par (offline) bana customer
     village: Mapped[str | None] = mapped_column(String(100))
     address: Mapped[str | None] = mapped_column(Text)
-    home_lat: Mapped[Decimal | None] = mapped_column(LatLng)
-    home_lng: Mapped[Decimal | None] = mapped_column(LatLng)
     aadhaar_last4: Mapped[str | None] = mapped_column(String(4))
     dob: Mapped[date | None] = mapped_column(Date)  # janm tithi (client ne maangi)
     photo_url: Mapped[str | None] = mapped_column(String(300))
@@ -122,8 +123,15 @@ class RdAccount(Common, Base):
     customer_id: Mapped[int] = mapped_column(ForeignKey("customers.id"), index=True)
     po_account_no: Mapped[str | None] = mapped_column(String(12))
     aslaas_no: Mapped[str | None] = mapped_column(String(30))
+    # Post Office me khata kiske naam hai, jab customer (head, paisa dene wala) se alag ho — jaise biwi/bhai.
+    # Khaali = customer ka hi naam. Label, raseed, message aur Post Office list me dikhta hai.
+    holder_name: Mapped[str | None] = mapped_column(String(100))
     post_office_name: Mapped[str | None] = mapped_column(String(100))
-    qr_code: Mapped[str] = mapped_column(String(8), unique=True)  # e.g. 641193R1, never changes
+    # purana (har khate ka) QR code, e.g. 641193R1. Naye khate me khaali — ab QR customer ka hai.
+    # Purane chhape QR chalte rehte hain: is code ka paisa is customer me jata hai.
+    qr_code: Mapped[str | None] = mapped_column(String(8), unique=True)
+    client_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, unique=True)  # phone par (offline) bana khata
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
     serial_no: Mapped[int] = mapped_column(Integer)  # 1, 2, 3... per customer (never reused)
     monthly_amount: Mapped[Decimal] = mapped_column(Money)
     daily_amount: Mapped[Decimal] = mapped_column(Money)
@@ -132,6 +140,7 @@ class RdAccount(Common, Base):
     # app se pehle Post Office me kitni kisht jama ho chuki (purana khata). Un mahino ka due poora maana jaata hai.
     old_installments: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     status: Mapped[str] = mapped_column(String(20), default="active")
+    band_on: Mapped[date | None] = mapped_column(Date)  # band (discontinued/matured/closed) kab hua: due yahin tak
     # saved status (admin ke haath se): active | discontinued | matured | closed.
     # "defaulted" is NEVER saved: it is calculated from dues when read (logic/allocation.account_summary).
     active: Mapped[bool] = mapped_column(Boolean, default=True)
@@ -168,7 +177,8 @@ class Payment(Common, Base):
     )
 
     client_id: Mapped[uuid.UUID] = mapped_column(Uuid, unique=True)  # made by the phone, for no-double sync
-    rd_account_id: Mapped[int] = mapped_column(ForeignKey("rd_accounts.id"))
+    # purani entry: ek khate ki. Nayi entry customer ki hoti hai (khaali) — paisa allocations se khaton me bat-ta hai.
+    rd_account_id: Mapped[int | None] = mapped_column(ForeignKey("rd_accounts.id"))
     customer_id: Mapped[int] = mapped_column(ForeignKey("customers.id"), index=True)
     amount: Mapped[Decimal] = mapped_column(Money)
     mode: Mapped[str] = mapped_column(String(10))  # cash | online
@@ -178,15 +188,17 @@ class Payment(Common, Base):
     device_id: Mapped[str | None] = mapped_column(String(100))
     device_time: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     server_received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-    lat: Mapped[Decimal | None] = mapped_column(LatLng)
-    lng: Mapped[Decimal | None] = mapped_column(LatLng)
     receipt_no: Mapped[str | None] = mapped_column(String(30))
-    period_mode: Mapped[str] = mapped_column(String(10), default="auto")  # auto | dates | month
+    # purane niyam ke column (din/mahina chunna). Ab hamesha "auto" — ek hi niyam, kuch chuna nahi jaata.
+    period_mode: Mapped[str] = mapped_column(String(10), default="auto")
     period_data: Mapped[dict | None] = mapped_column(JSON)
     bank_txn_id: Mapped[int | None] = mapped_column(ForeignKey("bank_txns.id"), unique=True)
     note: Mapped[str | None] = mapped_column(Text)
+    # parivaar ke khate: aaj paisa kisne diya (head ke alawa, jaise biwi). Sirf likha rehta hai — paisa FIFO se.
+    paid_by_name: Mapped[str | None] = mapped_column(String(100))
     edited: Mapped[bool] = mapped_column(Boolean, default=False)
-    # alerts for admin, e.g. ["advance_limit_se_aage", "time_farak"] (see routers/reports.py FLAG_LABELS)
+    edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # aakhri baar kab badli
+    # alerts for admin, e.g. ["kisht_se_zyada", "time_farak"] (see routers/reports.py FLAG_LABELS)
     flags: Mapped[list | None] = mapped_column(JSON(none_as_null=True))
     active: Mapped[bool] = mapped_column(Boolean, default=True)
 
@@ -208,8 +220,6 @@ class Visit(Common, Base):
     visit_on: Mapped[date] = mapped_column(Date)
     device_id: Mapped[str | None] = mapped_column(String(100))
     device_time: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    lat: Mapped[Decimal | None] = mapped_column(LatLng)
-    lng: Mapped[Decimal | None] = mapped_column(LatLng)
     note: Mapped[str | None] = mapped_column(Text)
     claim_status: Mapped[str | None] = mapped_column(String(20))  # online: pending | matched | not_found
     bank_txn_id: Mapped[int | None] = mapped_column(ForeignKey("bank_txns.id"))

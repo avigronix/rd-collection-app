@@ -23,7 +23,11 @@ class Payment {
       };
 
   String get clientId => json['client_id'].toString();
-  int get rdAccountId => json['rd_account_id'] as int;
+  int? get rdAccountId => json['rd_account_id'] as int?; // purani entry; nayi entry customer ki hoti hai
+  int? get customerId => json['customer_id'] as int?;
+  String? get editedAt => json['edited_at'] as String?;
+  List<Map<String, dynamic>> get allocations =>
+      (json['allocations'] as List? ?? const []).map((e) => Map<String, dynamic>.from(e as Map)).toList();
   String get amount => (json['amount'] ?? '0').toString();
   String get mode => json['mode'] as String? ?? 'cash';
   bool get isOnline => mode == 'online';
@@ -33,4 +37,5 @@ class Payment {
   bool get edited => json['edited'] as bool? ?? false;
   bool get active => json['active'] as bool? ?? true;
   String? get note => json['note'] as String?;
+  String? get paidByName => json['paid_by_name'] as String?; // parivaar: kisne diya (null = customer khud)
 }

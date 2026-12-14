@@ -32,7 +32,8 @@ class EntryRow extends StatelessWidget {
         Flexible(child: Text('${online ? S.online : S.cash} · ${Fmt.shortDate(p.receivedOn)}')),
         if (p.edited) ...[
           const SizedBox(width: 6),
-          const StatusChip(S.edited, bg: AppColors.editedChip, fg: AppColors.editedText),
+          StatusChip(p.editedAt == null ? S.edited : S.editedAt(Fmt.dateTime(p.editedAt)),
+              bg: AppColors.editedChip, fg: AppColors.editedText),
         ],
         if (!p.synced) ...[
           const SizedBox(width: 6),
@@ -42,6 +43,7 @@ class EntryRow extends StatelessWidget {
       subtitle: Text([
         ?extra,
         if (p.collectorName != null && !online) p.collectorName!,
+        if (p.paidByName != null) S.paidByShort(p.paidByName!),
         if (p.receiptNo != null) '#${p.receiptNo}',
         if (p.note != null && p.note!.isNotEmpty) p.note!,
       ].join(' · ')),

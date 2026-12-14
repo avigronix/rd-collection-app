@@ -6,8 +6,8 @@ import '../../core/theme.dart';
 import '../../core/ui.dart';
 import '../../widgets/ask_dialog.dart';
 import '../../widgets/avatar.dart';
+import '../../widgets/entry_button.dart';
 import '../../widgets/paginated_list.dart';
-import '../../widgets/pick_account.dart';
 import '../../widgets/search_field.dart';
 import '../../widgets/states.dart';
 import '../../widgets/sync_badge.dart';
@@ -58,11 +58,8 @@ class TodayView extends GetView<TodayController> {
     );
   }
 
-  /// "+ Entry": seedha cash entry (kai account => chuno).
-  Future<void> _entry(BuildContext context, TodayRow row) async {
-    final a = await pickAccount(context, row.accounts);
-    if (a != null) await controller.openEntry(a);
-  }
+  /// "+ Entry": seedha customer ki cash entry (paisa saare khaton me apne aap).
+  Future<void> _entry(BuildContext context, TodayRow row) => controller.openEntry(row.customer);
 
   /// Is ghar ka nateeja chuno.
   Future<void> _visitSheet(BuildContext context, TodayRow row) async {
@@ -109,15 +106,12 @@ const EdgeInsets.fromLTRB(20, 0, 20, 16),
     if (choice == null || !context.mounted) return;
     switch (choice) {
       case 'cash':
-        final a = await pickAccount(context, row.accounts);
-        if (a != null) await controller.openEntry(a);
+        await controller.openEntry(row.customer);
       case 'online':
-        final a = await pickAccount(context, row.accounts);
-        if (a == null || !context.mounted) return;
         final amt = await askText(context, S.visitOnline,
             money: true, hint: S.onlineAmount, help: S.visitOnlineHelp, initial: '');
         if (amt == null || (Fmt.toPaise(amt) ?? 0) <= 0) return;
-        await controller.saveVisit(row.customer, 'online', accountId: a.id, amount: Fmt.paiseToText(Fmt.toPaise(amt)!));
+        await controller.saveVisit(row.customer, 'online', amount: Fmt.paiseToText(Fmt.toPaise(amt)!));
         toast(S.visitSaved);
       case 'nahi':
         final note = await askText(context, S.visitNahi, hint: S.visitNahiHint, minLength: 0);
@@ -188,6 +182,10 @@ class _TodayTile extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(c.shortLine,
                     style: const TextStyle(color: AppColors.muted), maxLines: 1, overflow: TextOverflow.ellipsis),
+                if (row.claimPaise > 0) ...[
+                  const SizedBox(height: 4),
+                  StatusChip.online(S.statementBaaki(Fmt.rupees(Fmt.paiseToText(row.claimPaise)))),
+                ],
               ]),
             ),
             const SizedBox(width: 8),

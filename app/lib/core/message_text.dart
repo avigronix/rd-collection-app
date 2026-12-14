@@ -2,52 +2,56 @@ import 'formatters.dart';
 
 /// Customer ka message (WhatsApp/SMS) phone par hi banta hai — bina net bhi.
 /// Template server se sync me aate hain (admin Settings me badal sakta hai); kabhi sync na hua ho to ye default.
+/// Server ke logic/messages.py jaisa: customer ke saare CHALU khaton ka jod + {hisaab} (paisa kin dino me gaya).
 class MessageText {
   MessageText._();
 
   static const defaults = {
-    'paisa_jama': '{naam} ji, RD A/c {code} me {amount} jama ({mode}), {date}. Liya: {liya}. '
+    'paisa_jama': '{naam} ji, RD me {amount} jama ({mode}), {date}. Liya: {liya}. {hisaab}. '
         'Is mahine: {mahina_jama} / {mahina_yog} · Baaki {mahina_shesh}',
-    'kam_diya': '{naam} ji, RD A/c {code} me {amount} jama ({mode}), {date}. Liya: {liya}. '
+    'kam_diya': '{naam} ji, RD me {amount} jama ({mode}), {date}. Liya: {liya}. {hisaab}. '
         'Aaj tak {baaki} baaki. Is mahine: {mahina_jama} / {mahina_yog}',
   };
+
+  static const _band = ['discontinued', 'matured', 'closed'];
 
   /// {naam} => value. Anjaan khana jaisa hai waisa (crash nahi).
   static String fill(String template, Map<String, String> values) =>
       template.replaceAllMapped(RegExp(r'\{(\w+)\}'), (m) => values[m[1]] ?? m[0]!);
 
-  /// Entry ka message. account = entry ke BAAD ka account json; customer = customer json.
+  /// Entry ka message. accounts = entry ke BAAD ke customer ke khate; hisaab = "1–6 Dec ₹600" (bina "₹600 =").
   static String forPayment({
     required Map<String, String> templates,
     required Map<String, dynamic> customer,
-    required Map<String, dynamic> account,
+    required List<Map<String, dynamic>> accounts,
     required String amount,
     required String mode,
     required DateTime date,
     required String liya,
+    required String hisaab,
   }) {
-    String rs(String k) => Fmt.rupees(account[k] ?? '0');
-    final todayLeft = (Fmt.toPaise('${account['today_due'] ?? 0}') ?? 0) - (Fmt.toPaise('${account['today_paid'] ?? 0}') ?? 0);
-    final short = (Fmt.toPaise('${account['baaki'] ?? 0}') ?? 0) > 0;
-    final type = short ? 'kam_diya' : 'paisa_jama';
+    final open = accounts.where((a) => !_band.contains(a['status'])).toList();
+    int total(String k) => open.fold(0, (s, a) => s + (Fmt.toPaise('${a[k] ?? 0}') ?? 0));
+    String rs(int p) => Fmt.rupees(Fmt.paiseToText(p < 0 ? 0 : p));
+    final baaki = total('baaki');
+    final type = baaki > 0 && date == Fmt.todayIndia() ? 'kam_diya' : 'paisa_jama';
     final values = {
       'naam': '${customer['name'] ?? ''}',
-      'code': '${account['qr_code'] ?? ''}',
-      'po_no': '${account['po_account_no'] ?? ''}',
-      'monthly': rs('monthly_amount'),
-      'daily': rs('daily_amount'),
-      'opening': Fmt.date(account['opening_date']),
-      'maturity': Fmt.date(account['maturity_date']),
+      'code': '${customer['qr_code'] ?? ''}',
+      'po_no': open.map((a) => a['po_account_no']).whereType<String>().join(', '),
+      'monthly': rs(total('monthly_amount')),
+      'daily': rs(total('daily_amount')),
       'mahina': Fmt.monthLabel(Fmt.todayIndia()),
-      'baaki': rs('baaki'),
-      'aaj_baaki': Fmt.rupees(Fmt.paiseToText(todayLeft < 0 ? 0 : todayLeft)),
-      'mahina_jama': rs('month_jama'),
-      'mahina_yog': rs('month_yog'),
-      'mahina_shesh': rs('month_shesh'),
+      'baaki': rs(baaki),
+      'aaj_baaki': rs(total('today_due') - total('today_paid')),
+      'mahina_jama': rs(total('month_jama')),
+      'mahina_yog': rs(total('month_yog')),
+      'mahina_shesh': rs(total('month_shesh')),
       'amount': Fmt.rupees(amount),
       'mode': mode == 'online' ? 'Online' : 'Cash',
       'date': Fmt.date(date),
       'liya': liya,
+      'hisaab': hisaab.contains(' = ') ? hisaab.split(' = ').sublist(1).join(' = ') : hisaab,
     };
     final template = (templates[type]?.isNotEmpty ?? false) ? templates[type]! : defaults[type]!;
     var text = fill(template, values);

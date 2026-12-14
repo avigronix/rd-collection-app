@@ -78,9 +78,10 @@ class CustomerFormView extends GetView<CustomerFormController> {
       gap,
       _field(controller.address, S.address, key: 'address', lines: 5, minLines: 3, keyboard: TextInputType.multiline),
       gap,
-      _field(controller.mobile, S.mobile,
+      _field(controller.mobile, S.mobileOptional,
           key: 'mobile', error: errs['mobile'], digits: 10, keyboard: TextInputType.phone),
       gap,
+      if (controller.isAdmin) ...[
       DropdownButtonFormField<int?>(
         key: const ValueKey('collector'),
         initialValue: controller.collectorId.value,
@@ -94,6 +95,7 @@ class CustomerFormView extends GetView<CustomerFormController> {
         onChanged: (v) => controller.collectorId.value = v,
       ),
       gap,
+      ],
       const Text(S.messageChannel, style: TextStyle(color: AppColors.muted)),
       const SizedBox(height: 6),
       SegmentedButton<String>(

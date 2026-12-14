@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
@@ -6,8 +5,8 @@ import 'package:get/get.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
 
-import '../../core/allocation_preview.dart';
 import '../../core/formatters.dart';
+import '../../core/hisaab.dart';
 import '../../core/message_text.dart';
 import '../../core/routes.dart';
 import '../../core/strings.dart';
@@ -19,81 +18,124 @@ import '../../services/api_client.dart';
 import '../../services/api_service.dart';
 import '../../services/auth_service.dart';
 import '../../services/local_db.dart';
-import '../../services/location_service.dart';
 import '../../services/sync_service.dart';
 import '../../widgets/states.dart';
 
-/// Nayi entry (admin + vasuli wala).
-/// Net hai => seedha server (saare niyam, pakka hisaab). Net nahi / server band => phone me save + outbox
-/// (same client_id, isliye kabhi do baar nahi judegi) aur hisaab ka andaza. Dono me raseed turant.
+/// Nayi entry — CUSTOMER ki (admin + collector). Paisa uske saare khaton me purane din pehle (core/hisaab.dart).
+/// Amount likhte hi calendar bharta dikhta hai (net ho ya na ho, phone ka hisaab). Collector: date hamesha aaj.
+/// Net hai => seedha server (pakka hisaab). Net nahi / server band => phone me save + outbox
+/// (same client_id, isliye kabhi do baar nahi judegi). Dono me raseed turant.
 class EntryController extends GetxController {
-  final int accountId = int.parse(Get.parameters['account_id'] ?? '0');
+  final int customerId = int.parse(Get.parameters['customer_id'] ?? '0');
 
-  final account = Rxn<RdAccount>();
   final customer = Rxn<Customer>();
+  final accounts = <RdAccount>[].obs; // customer ke khate (band bhi — purana hisaab), purane pehle
   final collectors = <Map<String, dynamic>>[].obs;
+  final loaded = false.obs;
 
   final amount = TextEditingController();
   final reason = TextEditingController();
   final note = TextEditingController();
-  final mode = 'cash'.obs; // cash | online (vasuli wala: sirf cash)
+  final mode = 'cash'.obs; // cash | online (collector: sirf cash)
   final collectedBy = Rxn<int>(); // null = khud
-  final receivedOn = Fmt.todayIndia().obs;
-  final period = 'auto'.obs; // auto | dates | full_month | month
-  final dates = <DateTime>{}.obs;
-  final datesMonth = Fmt.todayIndia().obs; // "Date chuno" me kaunsa mahina dikh raha
-  final pickedMonth = Rxn<DateTime>();
+  final paidBy = Rxn<String>(); // parivaar: aaj kisne diya (null = customer khud). Sirf likha rehta hai
+  final receivedOn = Fmt.todayIndia().obs; // collector: badal nahi sakta
 
-  final preview = ''.obs;
-  final previewError = ''.obs;
-  final previewOffline = false.obs;
-  final needsConfirm = false.obs;
-  String extraText = '';
-  PreviewResult? _local; // bina net ka andaza
+  // hisaab (har akshar par, phone me)
+  final result = Rxn<HisaabResult>();
+  final shownAccount = Rxn<int>(); // calendar kis khate ka
+  final shownMonth = DateTime(Fmt.todayIndia().year, Fmt.todayIndia().month).obs;
+  bool _skipSundays = false;
+
   final saving = false.obs;
   final error = ''.obs;
 
   // ek screen = ek entry: retry par wahi client_id + raseed no. (server do baar nahi jodega)
   final String clientId = const Uuid().v4();
   String? _receiptNo;
-  Future<({String lat, String lng})?>? _gps;
-  final _tick = 0.obs;
+  Map<String, String> _templates = const {};
 
   ApiService get _api => Get.find<ApiService>();
   LocalDb get _db => Get.find<LocalDb>();
   AuthService get _auth => Get.find<AuthService>();
   bool get isAdmin => _auth.user.value?.isAdmin ?? false;
   bool get isToday => receivedOn.value == Fmt.todayIndia();
+
   int? get amountPaise {
     final p = Fmt.toPaise(amount.text);
     return p == null || p <= 0 ? null : p;
   }
 
-  /// Band account: vasuli wala entry nahi kar sakta; admin wajah ke saath.
-  bool get blocked => (account.value?.isBand ?? false) && !isAdmin;
-  bool get needReason => (account.value?.isBand ?? false) && isAdmin;
+  List<Map<String, dynamic>> get _jsons => accounts.map((a) => a.json).toList();
+  List<RdAccount> get openAccounts => accounts.where((a) => !a.isBand).toList();
+  Map<int, String> get labels => {for (final a in accounts) a.id: a.label};
+
+  /// "Paisa kisne diya" ke naam: khaton ke khata-dharak (biwi, bhai...). Khaali = chips nahi dikhte.
+  List<String> get payers {
+    final head = (customer.value?.name ?? '').toLowerCase();
+    final out = <String>[];
+    for (final a in openAccounts) {
+      final h = (a.holderName ?? '').trim();
+      if (h.isNotEmpty && h.toLowerCase() != head && !out.contains(h)) out.add(h);
+    }
+    return out;
+  }
+
+  /// Saare khate band: collector entry nahi kar sakta; admin wajah ke saath.
+  bool get allBand => accounts.isNotEmpty && openAccounts.isEmpty;
+  bool get blocked => accounts.isEmpty || (allBand && !isAdmin);
+  bool get needReason => allBand && isAdmin;
+
+  /// Jodne ka text: "₹600 = 1–6 Dec ₹600".
+  String get hisaabText {
+    final r = result.value, amt = amountPaise;
+    return r == null || amt == null ? '' : Hisaab.text(amt, r, labels);
+  }
 
   @override
   void onInit() {
     super.onInit();
-    _gps = LocationService.getFix(); // GPS pehle se (5 sec); save ko rukna na pade
-    amount.addListener(changed);
-    debounce(_tick, (_) => refreshPreview(), time: const Duration(milliseconds: 400));
+    amount.addListener(recalc);
     load();
   }
 
   Future<void> load() async {
-    final rows = await _db.query('rd_accounts', where: 'id = ?', args: [accountId]);
-    if (rows.isEmpty) {
+    await _loadLocal();
+    if (customer.value == null) {
       error.value = S.notFound;
       return;
     }
-    account.value = RdAccount.fromDb(rows.first);
-    final c = await _db.query('customers', where: 'id = ?', args: [account.value!.customerId]);
-    if (c.isNotEmpty) customer.value = Customer.fromDb(c.first);
+    _skipSundays = await _db.getMeta('skip_sundays') == 'true';
     final t = await _db.getMeta('templates');
     if (t != null) _templates = Map<String, String>.from(jsonDecode(t) as Map);
+    loaded.value = true;
+    recalc();
     if (isAdmin) await _loadCollectors();
+    await _refreshFromServer();
+  }
+
+  Future<void> _loadLocal() async {
+    final c = await _db.query('customers', where: 'id = ?', args: [customerId]);
+    if (c.isNotEmpty) customer.value = Customer.fromDb(c.first);
+    final rows = await _db.query('rd_accounts', where: 'customer_id = ?', args: [customerId]);
+    final list = Hisaab.ordered([for (final r in rows) RdAccount.fromDb(r).json]);
+    accounts.assignAll(list.map(RdAccount.fromJson));
+    final open = openAccounts;
+    if (shownAccount.value == null || !accounts.any((a) => a.id == shownAccount.value)) {
+      shownAccount.value = (open.isNotEmpty ? open.first : accounts.firstOrNull)?.id;
+    }
+  }
+
+  /// Net ho to customer + khaton ka taaza hisaab (doosre phone ki entry bhi gine). Net nahi => phone wala.
+  Future<void> _refreshFromServer() async {
+    if (customerId < 0) return; // abhi server par nahi bana
+    try {
+      await Get.find<SyncService>().saveCustomer(await _api.getCustomer(customerId));
+      await _loadLocal();
+      recalc();
+    } on AppError {
+      // phone ka data hi theek
+    }
   }
 
   /// Vasuli wale (admin ke liye). Net nahi => pichhli baar wali list.
@@ -114,162 +156,84 @@ class EntryController extends GetxController {
     }
   }
 
-  /// Kuch bhi badla => 400 ms baad hisaab dobara.
-  void changed() {
-    needsConfirm.value = false;
-    _tick.value++;
-  }
-
-  void setMode(String m) {
-    mode.value = m;
-    changed();
-  }
-
-  void setPeriod(String p) {
-    period.value = p;
-    if (p == 'full_month') pickedMonth.value = DateTime(receivedOn.value.year, receivedOn.value.month);
-    changed();
-  }
-
-  void toggleDate(DateTime d) {
-    dates.contains(d) ? dates.remove(d) : dates.add(d);
-    changed();
-  }
-
-  /// "1 tarikh se aaj tak": dikh rahe mahine ke saare chalne wale din (khulne ke baad, aaj tak) chuno.
-  void pickUpToToday() {
-    final m = datesMonth.value, today = Fmt.todayIndia();
-    final from = DateTime.parse(account.value!.duesFrom);
-    for (var d = DateTime(m.year, m.month, 1); d.month == m.month && !d.isAfter(today); d = DateTime(d.year, d.month, d.day + 1)) {
-      if (!d.isBefore(from)) dates.add(d);
+  /// Amount badla => hisaab dobara (phone me, turant). Calendar us mahine par jahan naya paisa gaya.
+  void recalc() {
+    error.value = '';
+    if (accounts.isEmpty) return;
+    final r = Hisaab.run(_jsons, amountPaise ?? 0, skipSundays: _skipSundays);
+    result.value = r;
+    if (r.parts.isNotEmpty) {
+      final last = r.parts.last;
+      shownAccount.value = last.$1;
+      shownMonth.value = DateTime(last.$2.year, last.$2.month);
     }
-    changed();
   }
 
-  void clearDates() {
-    dates.clear();
-    changed();
-  }
+  void setMode(String m) => mode.value = m;
 
-  void moveDatesMonth(int delta) =>
-      datesMonth.value = DateTime(datesMonth.value.year, datesMonth.value.month + delta);
+  void showAccount(int id) => shownAccount.value = id;
+
+  void moveMonth(int delta) => shownMonth.value = DateTime(shownMonth.value.year, shownMonth.value.month + delta);
+
+  /// Calendar ke din (dikh rahe khate + mahine ke), naye bhare din `new: true`.
+  List<Map<String, dynamic>> get calendarDays {
+    final r = result.value;
+    final acc = accounts.firstWhereOrNull((a) => a.id == shownAccount.value);
+    if (r == null || acc == null) return const [];
+    return Hisaab.monthDays(acc.json, shownMonth.value, Fmt.todayIndia(),
+        filled: r.after, before: r.before, skipSundays: _skipSundays);
+  }
 
   /// Server ko jaane wala data (POST /api/payments jaisa).
-  Map<String, dynamic> body({bool confirmExtra = false}) {
-    final m = period.value == 'month' || period.value == 'full_month' ? pickedMonth.value : null;
+  Map<String, dynamic> body() {
+    final c = customer.value!;
     return {
       'client_id': clientId,
-      'rd_account_id': accountId,
+      if (c.localOnly) 'customer_client_id': c.clientId else 'customer_id': c.id,
       'amount': Fmt.paiseToText(amountPaise ?? 0),
       'mode': isAdmin ? mode.value : 'cash',
-      'received_on': Fmt.apiDate(receivedOn.value),
-      'period_mode': switch (period.value) { 'dates' => 'dates', 'month' || 'full_month' => 'month', _ => 'auto' },
-      if (period.value == 'dates') 'dates': (dates.toList()..sort()).map(Fmt.apiDate).toList(),
-      if (m != null) 'month': Fmt.apiMonth(m),
+      'received_on': Fmt.apiDate(isAdmin ? receivedOn.value : Fmt.todayIndia()),
       if (isAdmin && mode.value == 'cash' && collectedBy.value != null) 'collected_by': collectedBy.value,
-      'confirm_extra': confirmExtra,
       if (needReason && reason.text.trim().isNotEmpty) 'reason': reason.text.trim(),
       if (note.text.trim().isNotEmpty) 'note': note.text.trim(),
+      if (paidBy.value != null) 'paid_by_name': paidBy.value,
     };
-  }
-
-  // ---------------------------------------------------------------- hisaab (preview)
-
-  /// Hisaab dobara (server ya bina net andaza). changed() ise 400 ms baad bulata hai.
-  Future<void> refreshPreview() async {
-    final tick = _tick.value;
-    final amt = amountPaise;
-    previewError.value = '';
-    _local = null;
-    if (amt == null || account.value == null || blocked) {
-      preview.value = '';
-      return;
-    }
-    try {
-      final r = await _api.previewPayment(body());
-      if (tick != _tick.value) return;
-      previewOffline.value = false;
-      preview.value = r['allocation_text'] as String? ?? '';
-      needsConfirm.value = r['needs_confirm'] == true;
-      extraText = r['extra_text'] as String? ?? '';
-    } on AppError catch (e) {
-      if (tick != _tick.value) return;
-      if (!e.isOffline) {
-        preview.value = '';
-        previewError.value = e.message;
-        return;
-      }
-      previewOffline.value = true;
-      await _localPreview(amt);
-    }
-  }
-
-  /// Bina net: sirf "aaj ke hisaab" (auto + aaj ki date) ka andaza; baaki server sync par.
-  Future<void> _localPreview(int amt) async {
-    if (period.value != 'auto' || !isToday) {
-      preview.value = S.previewLater;
-      return;
-    }
-    final skip = await _db.getMeta('skip_sundays') == 'true';
-    final r = AllocationPreview.run(account.value!.json, amt, Fmt.todayIndia(), skipSundays: skip);
-    _local = r;
-    if (r.allPaid) {
-      previewError.value = S.kishtPoori;
-    } else if (r.overLimit > 0) {
-      previewError.value = S.overLimit(Fmt.rupees(Fmt.paiseToText(r.overLimit)), Fmt.date(r.limit));
-    }
-    preview.value = AllocationPreview.text(amt, r);
   }
 
   // ---------------------------------------------------------------- save
 
-  Future<void> save({required bool send, bool confirmExtra = false}) async {
+  Future<void> save({required bool send}) async {
     if (saving.value || blocked) return;
     error.value = '';
     final amt = amountPaise;
     if (amt == null) return _fail(S.enterAmount);
-    if (period.value == 'dates' && dates.isEmpty) return _fail(S.pickDates);
-    if ((period.value == 'month') && pickedMonth.value == null) return _fail(S.pickMonthLabel);
     if (needReason && reason.text.trim().length < 3) return _fail(S.reasonNeeded);
-    if (!confirmExtra && needsConfirm.value && !previewOffline.value) {
-      if (!await _confirm(extraText)) return;
-      confirmExtra = true;
-    }
-    if (previewOffline.value && _local != null && (_local!.overLimit > 0 || _local!.allPaid)) {
-      if (!await _confirm(S.overLimitConfirm)) return;
-    }
 
     saving.value = true;
     try {
       _receiptNo ??= await _nextReceiptNo();
-      final fix = await _gps;
       final data = {
-        ...body(confirmExtra: confirmExtra),
+        ...body(),
         'receipt_no': _receiptNo,
         'device_time': DateTime.now().toUtc().toIso8601String(),
-        if (fix != null) 'lat': fix.lat,
-        if (fix != null) 'lng': fix.lng,
         'message_sent': send,
       };
       Map<String, dynamic>? server;
-      try {
-        server = await _api.createPayment(data);
-      } on AppError catch (e) {
-        if (e.status == 409) {
-          // zyada paisa: admin "Theek hai" bole to dobara (same client_id)
-          saving.value = false;
-          if (await _confirm(e.message)) await save(send: send, confirmExtra: true);
-          return;
+      if (!customer.value!.localOnly) {
+        try {
+          server = await _api.createPayment(data);
+        } on AppError catch (e) {
+          if (!e.isOffline) return _fail(e.message);
         }
-        if (!e.isOffline) return _fail(e.message);
       }
+      final text = hisaabText;
       final synced = server != null;
-      synced ? await _savedOnServer(server) : await _savedOffline(data, amt);
+      synced ? await _savedOnServer(server) : await _savedOffline(data);
       HapticFeedback.mediumImpact();
       final sync = Get.find<SyncService>();
       sync.changed.value++;
       if (!synced) await sync.refreshPending(); // badge: "N sync baaki"
-      _showReceipt(server, data, send: send);
+      _showReceipt(server, data, text, send: send);
     } finally {
       saving.value = false;
     }
@@ -277,40 +241,32 @@ class EntryController extends GetxController {
 
   Future<void> _savedOnServer(Map<String, dynamic> server) async {
     await _db.insert('payments', Payment.fromJson(server).toDb());
-    try {
-      await Get.find<SyncService>().saveAccount(await _api.getAccount(accountId));
-    } on AppError {
-      // account ka naya hisaab agli sync me
-    }
-    await _reloadAccount();
+    await _refreshFromServer();
   }
 
-  /// Phone me: outbox (server ko jayegi) + entries list ("Sync baaki") + account ka andaza.
-  Future<void> _savedOffline(Map<String, dynamic> data, int amt) async {
+  /// Phone me: outbox (server ko jayegi) + entries list ("Sync baaki") + khaton ka naya jod (andaza).
+  Future<void> _savedOffline(Map<String, dynamic> data) async {
     await _db.outboxAdd(clientId, 'payment', data);
-    final json = {
-      ...data,
-      'id': null,
-      'customer_id': account.value!.customerId,
-      'collector_name': data['mode'] == 'online' ? 'Online' : _liya(),
-      'edited': false,
-      'active': true,
-    };
-    await _db.insert('payments', Payment(json, synced: false).toDb());
-    if (_local == null && period.value == 'auto' && isToday) {
-      final skip = await _db.getMeta('skip_sundays') == 'true';
-      _local = AllocationPreview.run(account.value!.json, amt, Fmt.todayIndia(), skipSundays: skip);
+    await _db.insert(
+        'payments',
+        Payment({
+          ...data,
+          'id': null,
+          'customer_id': customer.value!.id,
+          'collector_name': data['mode'] == 'online' ? 'Online' : _liya(),
+          'allocation_text': hisaabText,
+          'edited': false,
+          'active': true,
+        }, synced: false)
+            .toDb());
+    final r = result.value;
+    if (r != null) {
+      for (final a in accounts) {
+        final updated = Hisaab.summary(a.json, r.after, Fmt.todayIndia(), skipSundays: _skipSundays);
+        await _db.insert('rd_accounts', RdAccount.fromJson(updated).toDb());
+      }
+      await _loadLocal();
     }
-    if (_local != null) {
-      final updated = AllocationPreview.applyTo(account.value!.json, _local!, Fmt.todayIndia());
-      await _db.insert('rd_accounts', RdAccount.fromJson(updated).toDb());
-      await _reloadAccount();
-    }
-  }
-
-  Future<void> _reloadAccount() async {
-    final rows = await _db.query('rd_accounts', where: 'id = ?', args: [accountId]);
-    if (rows.isNotEmpty) account.value = RdAccount.fromDb(rows.first);
   }
 
   /// Phone ka raseed no.: phone ki pehchaan ke 4 akshar + ginti (jaise 7F3A-12). Logout par bhi ginti nahi mitti.
@@ -330,41 +286,42 @@ class EntryController extends GetxController {
     return collectors.firstWhereOrNull((c) => c['id'] == id)?['name'] as String? ?? '';
   }
 
-  void _showReceipt(Map<String, dynamic>? server, Map<String, dynamic> data, {required bool send}) {
-    final a = account.value!;
+  void _showReceipt(Map<String, dynamic>? server, Map<String, dynamic> data, String localText, {required bool send}) {
     final c = customer.value!;
     final online = data['mode'] == 'online';
+    final allocation = (server?['allocation_text'] as String?) ?? localText;
+    final baaki = openAccounts.fold(0, (s, a) => s + a.baakiPaise);
     String? link;
-    if (send) {
+    if (send && c.hasMobile) {
       final text = MessageText.forPayment(
         templates: _templates,
         customer: c.json,
-        account: a.json,
+        accounts: _jsons,
         amount: data['amount'] as String,
         mode: data['mode'] as String,
-        date: receivedOn.value,
+        date: DateTime.parse(data['received_on'] as String),
         liya: online ? 'Online' : _liya(),
+        hisaab: allocation,
       );
       link = MessageText.link(c.messageChannel, c.mobile, text);
     }
     Get.offNamed(Routes.receipt, arguments: {
       'name': c.name,
-      'code': a.qrCode,
+      'code': c.qrCode,
       'amount': data['amount'],
       'mode': data['mode'],
       'liya': online ? 'Online' : _liya(),
-      'date': Fmt.apiDate(receivedOn.value),
+      'paid_by': data['paid_by_name'],
+      'date': data['received_on'],
       'receipt_no': _receiptNo,
-      'allocation_text': server?['allocation_text'] ?? (preview.value == S.previewLater ? '' : preview.value),
-      'baaki': a.baaki,
+      'allocation_text': allocation,
+      'baaki': Fmt.paiseToText(baaki),
       'synced': server != null,
       'link': link,
       'channel': c.messageChannel,
     });
     if (link != null) _open(link);
   }
-
-  Map<String, String> _templates = const {};
 
   Future<void> _open(String link) async {
     try {
@@ -378,8 +335,6 @@ class EntryController extends GetxController {
     error.value = message;
     saving.value = false;
   }
-
-  Future<bool> _confirm(String text) => Get.context == null ? Future.value(true) : confirmDialog(Get.context!, text);
 
   @override
   void onClose() {

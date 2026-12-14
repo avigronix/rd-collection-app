@@ -3,41 +3,47 @@ import 'package:get/get.dart';
 
 import '../../core/brand.dart';
 import '../../core/formatters.dart';
+import '../../core/hisaab.dart';
 import '../../core/strings.dart';
 import '../../core/theme.dart';
 import '../../core/ui.dart';
 import '../../widgets/avatar.dart';
 import '../../widgets/loading_button.dart';
+import '../../widgets/month_calendar.dart';
 import '../../widgets/states.dart';
 import '../../widgets/section_title.dart';
 import 'entry_controller.dart';
 
-/// Nayi Entry (design 04): amount bada, cash/online, vasuli wala, kab mila, kis period ka, hisaab, Save.
+/// Nayi Entry (design 04) — customer ki: amount bada, cash/online + collector (admin), kab mila (collector: aaj),
+/// hisaab text, live calendar (adhoora = aadha hara/aadha laal) + adhoore din ki list, Save.
 class EntryView extends GetView<EntryController> {
   const EntryView({super.key});
 
   @override
   Widget build(BuildContext context) => Obx(() {
-        final a = controller.account.value;
+        final ready = controller.loaded.value;
         return Scaffold(
           appBar: AppBar(
             leading: IconButton(icon: const Icon(Icons.close), onPressed: Get.back, tooltip: S.back),
             title: const Text(S.newEntry),
           ),
-          body: a == null
-              ? (controller.error.value.isEmpty
+          body: !ready
+              ? (controller.error.value.isEmpty || controller.customer.value != null
                   ? const SkeletonList(count: 3, height: 120)
                   : ErrorState(message: controller.error.value))
               : ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
                   _header(context),
                   const SizedBox(height: 12),
                   if (controller.blocked)
-                    const Card(child: EmptyState(text: S.bandNoEntry, icon: Icons.block))
+                    Card(
+                        child: EmptyState(
+                            text: controller.accounts.isEmpty ? S.noAccountsEntry : S.bandNoEntry, icon: Icons.block))
                   else ...[
                     _amountCard(context),
-                    if (controller.isAdmin) ...[const SizedBox(height: 12), _periodCard()],
                     const SizedBox(height: 12),
                     _previewBox(),
+                    const SizedBox(height: 12),
+                    _calendarCard(),
                     if (controller.needReason) ...[
                       const SizedBox(height: 12),
                       TextField(
@@ -54,25 +60,29 @@ class EntryView extends GetView<EntryController> {
                     ),
                   ],
                 ]),
-          bottomNavigationBar: a == null || controller.blocked ? null : _buttons(),
+          bottomNavigationBar: !ready || controller.blocked ? null : _buttons(),
         );
       });
 
   Widget _header(BuildContext context) {
-    final a = controller.account.value!;
-    final c = controller.customer.value;
+    final c = controller.customer.value!;
+    final open = controller.openAccounts;
+    final baaki = open.fold(0, (s, a) => s + a.baakiPaise);
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Row(children: [
-          Avatar(initials: c?.initials ?? '?'),
+          Avatar(initials: c.initials),
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(c?.name ?? '', style: Theme.of(context).textTheme.titleMedium),
+              Text(c.name, style: Theme.of(context).textTheme.titleMedium),
               Text(
-                '${a.qrCode} · ${S.roz(Fmt.rupees(a.daily)).toLowerCase()} · '
-                '${Fmt.monthLabel(Fmt.todayIndia(), year: false)} ${S.baaki(Fmt.rupees(a.baaki))}',
+                [
+                  if (c.qrCode.isNotEmpty) c.qrCode,
+                  S.khateCount(open.length),
+                  '${S.aajTakBaaki} ${Fmt.rupees(Fmt.paiseToText(baaki))}',
+                ].join(' · '),
                 style: const TextStyle(color: AppColors.muted),
               ),
             ]),
@@ -134,6 +144,25 @@ class EntryView extends GetView<EntryController> {
                 ]),
               ],
             ],
+            if (controller.payers.isNotEmpty) ...[
+              const SizedBox(height: 14),
+              const _Label(S.paidByLabel),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                ChoiceChip(
+                  key: const ValueKey('paid-by-head'),
+                  label: Text(controller.customer.value?.name ?? ''),
+                  selected: controller.paidBy.value == null,
+                  onSelected: (_) => controller.paidBy.value = null,
+                ),
+                for (final n in controller.payers)
+                  ChoiceChip(
+                    key: ValueKey('paid-by-$n'),
+                    label: Text(n),
+                    selected: controller.paidBy.value == n,
+                    onSelected: (_) => controller.paidBy.value = n,
+                  ),
+              ]),
+            ],
             const Divider(height: 28),
             InkWell(
               key: const ValueKey('received-on'),
@@ -152,24 +181,22 @@ class EntryView extends GetView<EntryController> {
                 ]),
               ),
             ),
+            if (!controller.isAdmin)
+              const Text(S.collectorTodayOnly, style: TextStyle(color: AppColors.muted, fontSize: 12)),
           ]),
         ),
       );
 
   Future<void> _pickReceived(BuildContext context) async {
     final today = Fmt.todayIndia();
-    final opening = DateTime.tryParse(controller.account.value!.openingDate) ?? DateTime(today.year - 5);
     final d = await showDatePicker(
       context: context,
       initialDate: controller.receivedOn.value,
-      firstDate: opening.isAfter(today) ? today : opening,
+      firstDate: DateTime(today.year - 6),
       lastDate: today,
       helpText: S.receivedOn,
     );
-    if (d != null) {
-      controller.receivedOn.value = d;
-      controller.changed();
-    }
+    if (d != null) controller.receivedOn.value = d;
   }
 
   /// Cash (amber) / Online (indigo): chuna hua bhara rang, doosra halka.
@@ -187,131 +214,14 @@ class EntryView extends GetView<EntryController> {
           label: Text(label),
         );
 
-  Widget _periodCard() {
-    final p = controller.period.value;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const _Label(S.periodLabel),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: SegmentedButton<String>(
-              showSelectedIcon: false,
-              segments: const [
-                ButtonSegment(value: 'auto', label: Text(S.periodAuto)),
-                ButtonSegment(value: 'dates', label: Text(S.periodDates)),
-                ButtonSegment(value: 'full_month', label: Text(S.periodFullMonth)),
-                ButtonSegment(value: 'month', label: Text(S.periodMonth)),
-              ],
-              selected: {p},
-              onSelectionChanged: (v) => controller.setPeriod(v.first),
-            ),
-          ),
-          if (p == 'auto') ...[
-            const SizedBox(height: 10),
-            const Text(S.periodAutoHelp, style: TextStyle(fontSize: 13)),
-          ],
-          if (p == 'dates') ...[const SizedBox(height: 12), _datePicker()],
-          if (p == 'month') ...[const SizedBox(height: 12), _monthPicker()],
-          const SizedBox(height: 10),
-          const Text(S.advanceNote, style: TextStyle(color: AppColors.muted, fontSize: 13)),
-        ]),
-      ),
-    );
-  }
-
-  /// Mahine ke din: chuno/hatao. Account khulne se pehle aur advance limit ke baad ke din band.
-  Widget _datePicker() {
-    final m = controller.datesMonth.value;
-    final a = controller.account.value!;
-    final from = DateTime.parse(a.duesFrom);
-    final today = Fmt.todayIndia();
-    final limit = DateTime(today.year, today.month + 2, 0);
-    final last = DateTime(m.year, m.month + 1, 0).day;
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const Text(S.datesHelp, style: TextStyle(fontSize: 13)),
-      Row(children: [
-        IconButton(onPressed: () => controller.moveDatesMonth(-1), icon: const Icon(Icons.chevron_left)),
-        Expanded(child: Center(child: Text(Fmt.monthLabel(m), style: const TextStyle(fontWeight: FontWeight.w700)))),
-        IconButton(onPressed: () => controller.moveDatesMonth(1), icon: const Icon(Icons.chevron_right)),
-      ]),
-      GridView.count(
-        crossAxisCount: 7,
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        mainAxisSpacing: 6,
-        crossAxisSpacing: 6,
-        children: [
-          for (var d = 1; d <= last; d++)
-            Builder(builder: (_) {
-              final day = DateTime(m.year, m.month, d);
-              final ok = !day.isBefore(from) && !day.isAfter(limit);
-              final on = controller.dates.contains(day);
-              return Material(
-                color: on ? Brand.primary : (ok ? AppColors.dayPoora : AppColors.dayAage),
-                borderRadius: BorderRadius.circular(10),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(10),
-                  onTap: ok ? () => controller.toggleDate(day) : null,
-                  child: Center(
-                    child: Text('$d',
-                        style: TextStyle(
-                            fontWeight: FontWeight.w700,
-                            color: on ? Colors.white : (ok ? AppColors.text : AppColors.muted))),
-                  ),
-                ),
-              );
-            }),
-        ],
-      ),
-      const SizedBox(height: 8),
-      Text(S.datesPicked(controller.dates.length), style: const TextStyle(fontWeight: FontWeight.w700)),
-      Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-        TextButton.icon(
-          key: const ValueKey('dates-up-to-today'),
-          onPressed: controller.pickUpToToday,
-          icon: const Icon(Icons.done_all),
-          label: const Text(S.datesUpToToday),
-        ),
-        if (controller.dates.isNotEmpty) TextButton(onPressed: controller.clearDates, child: const Text(S.datesClear)),
-      ]),
-    ]);
-  }
-
-  Widget _monthPicker() {
-    final a = controller.account.value!;
-    final from = DateTime.parse(a.duesFrom);
-    final today = Fmt.todayIndia();
-    final months = <DateTime>[];
-    for (var m = DateTime(from.year, from.month); !m.isAfter(DateTime(today.year, today.month + 1));
-        m = DateTime(m.year, m.month + 1)) {
-      months.add(m);
-    }
-    return DropdownButtonFormField<DateTime>(
-      key: const ValueKey('pick-month'),
-      initialValue: controller.pickedMonth.value,
-      decoration: const InputDecoration(labelText: S.pickMonthLabel),
-      items: [for (final m in months.reversed) DropdownMenuItem(value: m, child: Text(Fmt.monthLabel(m)))],
-      onChanged: (v) {
-        controller.pickedMonth.value = v;
-        controller.changed();
-      },
-    );
-  }
-
+  /// "₹600 = 1–6 Dec ₹600" + niyam; saari kisht se zyada => peeli chetavani (save hota hai, admin ko alert).
   Widget _previewBox() {
-    final err = controller.previewError.value;
-    final text = controller.preview.value;
-    if (err.isEmpty && text.isEmpty) return const SizedBox.shrink();
-    final bad = err.isNotEmpty;
+    final text = controller.hisaabText;
+    final extra = controller.result.value?.extra ?? 0;
     return Container(
       key: const ValueKey('preview'),
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: bad ? AppColors.dangerChip : const Color(0xFFE6F4EF),
-        borderRadius: BorderRadius.circular(14),
-      ),
+      decoration: BoxDecoration(color: AppColors.brandSoft, borderRadius: BorderRadius.circular(14)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         if (text.isNotEmpty)
           Row(children: [
@@ -320,20 +230,79 @@ class EntryView extends GetView<EntryController> {
             Expanded(
                 child: Text(text,
                     style: const TextStyle(fontWeight: FontWeight.w700, color: Brand.primaryDark, fontSize: 15))),
-          ]),
-        if (bad) ...[
-          if (text.isNotEmpty) const SizedBox(height: 6),
-          Text(err, style: const TextStyle(color: AppColors.dangerText, fontWeight: FontWeight.w600)),
-        ],
-        if (controller.needsConfirm.value && controller.extraText.isNotEmpty) ...[
+          ])
+        else
+          const Text(S.ruleHelp, style: TextStyle(fontSize: 13)),
+        if (extra > 0 && controller.amountPaise != null) ...[
           const SizedBox(height: 6),
-          Text(controller.extraText, style: const TextStyle(color: AppColors.cashChipText)),
+          Text(S.extraWarn(Fmt.rupees(Fmt.paiseToText(extra))),
+              style: const TextStyle(color: AppColors.cashChipText, fontWeight: FontWeight.w600)),
         ],
-        if (controller.previewOffline.value && text != S.previewLater) ...[
+        if (text.isNotEmpty) ...[
           const SizedBox(height: 6),
           const Text(S.previewGuess, style: TextStyle(color: AppColors.muted, fontSize: 12)),
         ],
       ]),
+    );
+  }
+
+  /// Live calendar: amount likhte hi din bharte dikhte hain. Kai khate => chip se khata chuno.
+  Widget _calendarCard() {
+    final days = controller.calendarDays;
+    final partial = Hisaab.partialDays(days);
+    final m = controller.shownMonth.value;
+    return Card(
+      key: const ValueKey('calendar-card'),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const _Label(S.calendarLive),
+          if (controller.accounts.length > 1)
+            Wrap(spacing: 8, runSpacing: 6, children: [
+              for (final a in controller.accounts)
+                ChoiceChip(
+                  key: ValueKey('cal-acc-${a.id}'),
+                  label: Text(a.isBand ? '${a.label} · ${S.band}' : a.label),
+                  selected: controller.shownAccount.value == a.id,
+                  onSelected: (_) => controller.showAccount(a.id),
+                ),
+            ]),
+          Row(children: [
+            IconButton(
+                key: const ValueKey('cal-prev'),
+                onPressed: () => controller.moveMonth(-1),
+                icon: const Icon(Icons.chevron_left),
+                tooltip: S.back),
+            Expanded(child: Center(child: Text(Fmt.monthLabel(m), style: const TextStyle(fontWeight: FontWeight.w700)))),
+            IconButton(
+                key: const ValueKey('cal-next'),
+                onPressed: () => controller.moveMonth(1),
+                icon: const Icon(Icons.chevron_right)),
+          ]),
+          MonthCalendar(days: days),
+          if (days.any((d) => d['new'] == true))
+            const Padding(
+              padding: EdgeInsets.only(top: 6),
+              child: Text(S.newDays, style: TextStyle(color: AppColors.muted, fontSize: 12)),
+            ),
+          if (partial.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            const _Label(S.partialTitle),
+            for (final p in partial)
+              Padding(
+                key: ValueKey('partial-${p['date']}'),
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Row(children: [
+                  SizedBox(width: 56, child: Text(Fmt.shortDate(p['date']), style: const TextStyle(fontWeight: FontWeight.w700))),
+                  Expanded(
+                    child: Text(S.partialRow(Fmt.rupees(p['due']), Fmt.rupees(p['paid']), Fmt.rupees(p['baaki'])),
+                        style: const TextStyle(fontSize: 13)),
+                  ),
+                ]),
+              ),
+          ],
+        ]),
+      ),
     );
   }
 
@@ -343,8 +312,7 @@ class EntryView extends GetView<EntryController> {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          // wahi galti upar hisaab ke dabbe me dikh rahi ho to neeche dobara nahi
-          if (controller.error.value.isNotEmpty && controller.error.value != controller.previewError.value)
+          if (controller.error.value.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: Text(controller.error.value,

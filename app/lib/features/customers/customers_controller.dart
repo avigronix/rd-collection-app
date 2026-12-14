@@ -4,7 +4,6 @@ import '../../core/config.dart';
 import '../../core/routes.dart';
 import '../../core/ui.dart';
 import '../../models/customer.dart';
-import '../../models/rd_account.dart';
 import '../../services/api_client.dart';
 import '../../services/auth_service.dart';
 import '../../services/local_db.dart';
@@ -79,15 +78,9 @@ class CustomersController extends GetxController {
     load();
   }
 
-  /// "+ Entry" ke liye is customer ke account (phone ke data se). Collector ko band account nahi.
-  Future<List<RdAccount>> entryAccounts(Customer c) async {
-    final rows = await _db.query('rd_accounts', where: 'customer_id = ?', args: [c.id], orderBy: 'serial_no');
-    final list = rows.map(RdAccount.fromDb).toList();
-    return isAdmin ? list : list.where((a) => !a.isBand).toList();
-  }
-
-  Future<void> newEntry(RdAccount a) async {
-    await Get.toNamed(Routes.entryFor(a.id));
+  /// "+ Entry": seedha customer ki entry (paisa uske saare khaton me apne aap).
+  Future<void> newEntry(Customer c) async {
+    await Get.toNamed(Routes.entryFor(c.id));
     load();
   }
 

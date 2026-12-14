@@ -28,7 +28,7 @@ class AccountView extends GetView<AccountController> {
             : Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('${a.qrCode} · ${Fmt.rupees(a.monthly)}'),
+                  Text('${a.label} · ${Fmt.rupees(a.monthly)}'),
                   Text(
                     '${controller.customer.value?.name ?? ''} · ${S.roz(Fmt.rupees(a.daily)).toLowerCase()}',
                     style: const TextStyle(fontSize: 13, color: AppColors.muted, fontWeight: FontWeight.w400),
@@ -137,11 +137,7 @@ class AccountView extends GetView<AccountController> {
                             about: entries[i].json['id'] as int?,
                             title: S.shikayatAbout(Fmt.rupees(entries[i].amount), Fmt.shortDate(entries[i].receivedOn)),
                           )
-                        : controller.isAdmin
-                        ? () => _changeEntry(context, entries[i])
-                        : controller.canEditOwn(entries[i])
-                        ? () => _editEntry(context, entries[i], full: false)
-                        : null,
+                        : () => _changeEntry(context, entries[i]),
                   ),
                 ],
               ],
@@ -153,9 +149,11 @@ class AccountView extends GetView<AccountController> {
     );
   }
 
-  /// Admin: entry badlo / hatao (sirf sync hui entry; wajah zaroori, audit me jata hai).
+  /// Entry par tap: badlo (admin; collector apni cash entry — admin ko cash dene tak), hatao (admin), history.
+  /// Sirf sync hui entry; wajah zaroori, audit me jati hai.
   Future<void> _changeEntry(BuildContext context, Payment p) async {
     if (!p.synced || p.json['id'] == null) return toast(S.syncFirst);
+    final canEdit = controller.isAdmin || controller.canEditOwn(p);
     final action = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
@@ -163,39 +161,42 @@ class AccountView extends GetView<AccountController> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (canEdit)
+              ListTile(
+                key: const ValueKey('edit-entry'),
+                leading: const Icon(Icons.edit_outlined),
+                title: const Text(S.editEntry),
+                onTap: () => Navigator.pop(c, 'edit'),
+              ),
+            if (controller.isAdmin)
+              ListTile(
+                key: const ValueKey('delete-entry'),
+                leading: const Icon(Icons.delete_outline, color: AppColors.dangerText),
+                title: const Text(S.deleteEntry, style: TextStyle(color: AppColors.dangerText)),
+                onTap: () => Navigator.pop(c, 'delete'),
+              ),
             ListTile(
-              key: const ValueKey('edit-entry'),
-              leading: const Icon(Icons.edit_outlined),
-              title: const Text(S.editEntry),
-              onTap: () => Navigator.pop(c, 'edit'),
-            ),
-            ListTile(
-              key: const ValueKey('delete-entry'),
-              leading: const Icon(Icons.delete_outline, color: AppColors.dangerText),
-              title: const Text(S.deleteEntry, style: TextStyle(color: AppColors.dangerText)),
-              onTap: () => Navigator.pop(c, 'delete'),
+              key: const ValueKey('entry-history'),
+              leading: const Icon(Icons.history),
+              title: const Text(S.entryHistory),
+              onTap: () => Navigator.pop(c, 'history'),
             ),
           ],
         ),
       ),
     );
     if (action == null || !context.mounted) return;
-    if (action == 'delete') {
-      final reason = await askText(context, S.deleteReason, minLength: 3);
-      if (reason != null) await controller.deleteEntry(p, reason);
-      return;
-    }
-    await _editEntry(context, p, full: true);
-  }
-
-  /// Entry badlo form. Admin: amount + date + Cash/Online. Collector: sirf apni entry ka amount.
-  Future<void> _editEntry(BuildContext context, Payment p, {required bool full}) async {
-    if (!p.synced || p.json['id'] == null) return toast(S.syncFirst);
-    final body = await editEntrySheet(context, p, full: full);
-    if (body == null || !context.mounted) return;
-    final extra = await controller.editEntry(p, body);
-    if (extra != null && context.mounted && await confirmDialog(context, extra)) {
-      await controller.editEntry(p, body, confirmExtra: true);
+    switch (action) {
+      case 'delete':
+        final reason = await askText(context, S.deleteReason, minLength: 3);
+        if (reason != null) await controller.deleteEntry(p, reason);
+      case 'history':
+        final rows = await controller.history(p);
+        if (rows != null && context.mounted) await entryHistorySheet(context, rows);
+      default:
+        final body = await editEntrySheet(context, p,
+            full: controller.isAdmin, head: controller.customer.value?.name ?? '', holders: controller.holders);
+        if (body != null) await controller.editEntry(p, body);
     }
   }
 
