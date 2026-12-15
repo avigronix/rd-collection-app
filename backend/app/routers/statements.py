@@ -122,7 +122,7 @@ def list_bank_txns(
     """Online milan ke tabs. customer_name/account_code: matched me jahan gaya, unknown me sujhav."""
     filters = {"status": tab}
     if txn_date:
-        filters["txn_date"] = txn_date
+        filters["txn_date"] = date.fromisoformat(txn_date)
     page = crud.list_page(db, BankTxn, filters=filters, order_by=[BankTxn.txn_date.desc(), BankTxn.id.desc()],
                           page=p.page, page_size=p.page_size)
     page["items"] = txns_out(db, page["items"])
