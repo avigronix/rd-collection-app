@@ -11,6 +11,9 @@ Tukdon me paisa (dukaan ke grahak ₹200, ₹218...): har credit alag entry, sab
 Also: same date + same payer + same amount (different UTR) -> "check karein" (warning only).
 Matched credits become ONLINE payments (collected_by empty). Collector ka dava "matched" jab us customer ka
 online paisa (±2 din me) dave jitna ho jaye.
+Admin ne pehle hi haath se "Online" entry daali ho (same customer, ±2 din) => credit USI entry me ginta hai, nayi
+entry nahi (warna ₹500 + ₹500 = ₹1000). Tukde bhi (₹200 + ₹300 = haath wali ₹500); zyada aaya to sirf upar wala
+nayi entry.
 """
 import re
 import uuid
@@ -96,20 +99,41 @@ def open_claims(db: Session, amount, on: date) -> list[Visit]:
 # ---------------------------------------------------------------- link (used by auto match and admin "Haan, jodo")
 
 
+def manual_online(db: Session, customer_id: int, txn: BankTxn) -> tuple[Payment, object] | None:
+    """Admin ki haath se daali "Online" entry (bank se nahi bani), same customer, credit ke ±2 din me, jiska
+    poora paisa statement me abhi nahi mila => (entry, kitna aur milna hai). Purani pehle."""
+    pays = crud.list_all(db, Payment, filters={"customer_id": customer_id, "mode": "online"}, where=[
+        Payment.bank_txn_id.is_(None), Payment.received_on >= txn.txn_date - timedelta(days=CLAIM_DAYS),
+        Payment.received_on <= txn.txn_date + timedelta(days=CLAIM_DAYS)], order_by=[Payment.received_on, Payment.id])
+    for p in pays:
+        got = crud.sum_of(db, BankTxn, "amount", filters={"payment_id": p.id}, where=[BankTxn.id != txn.id])
+        if got < p.amount:
+            return p, p.amount - got
+    return None
+
+
 def link_txn(db: Session, admin: User, txn: BankTxn, customer: Customer, *, save_payer: bool,
              note: str, reason: str | None = None) -> Payment:
     """Bank credit -> online payment of this customer. Money is already in the bank, so allocation never
-    refuses (flags instead). Does not commit."""
+    refuses (flags instead). Haath ki Online entry pehle se ho => usi me ginta hai (double nahi). Does not commit."""
     from app.routers.payments import create_payment  # here: payments router imports a lot
     from app.schemas import PaymentIn
 
-    body = PaymentIn(client_id=uuid.uuid5(UTR_NAMESPACE, txn.utr), customer_id=customer.id, amount=txn.amount,
-                     mode="online", received_on=txn.txn_date, reason=reason,
-                     note=f"Bank UTR {txn.utr}" + (f" · {txn.payer_name}" if txn.payer_name else ""))
-    out = create_payment(db, admin, body, device_id=None, save=False, never_refuse=True)
-    payment = crud.get(db, Payment, out["id"])
-    if payment.bank_txn_id is None:
-        crud.update(db, Payment, payment.id, {"bank_txn_id": txn.id}, commit=False)
+    payment, extra = None, txn.amount
+    manual = manual_online(db, customer.id, txn)
+    if manual:
+        payment, left = manual
+        extra = max(txn.amount - left, ZERO)
+        note += " · haath ki Online entry me gina"
+    if extra > 0:  # nayi entry (ya haath wali se zyada aaya utna)
+        body = PaymentIn(client_id=uuid.uuid5(UTR_NAMESPACE, txn.utr), customer_id=customer.id, amount=extra,
+                         mode="online", received_on=txn.txn_date, reason=reason,
+                         note=f"Bank UTR {txn.utr}" + (f" · {txn.payer_name}" if txn.payer_name else ""))
+        out = create_payment(db, admin, body, device_id=None, save=False, never_refuse=True, from_bank=True)
+        new = crud.get(db, Payment, out["id"])
+        if new.bank_txn_id is None:
+            crud.update(db, Payment, new.id, {"bank_txn_id": txn.id}, commit=False)
+        payment = payment or new
     crud.update(db, BankTxn, txn.id, {"status": "matched", "payment_id": payment.id, "match_note": note,
                                       "suggested_customer_id": customer.id, "suggested_account_id": None},
                 commit=False)
@@ -122,6 +146,14 @@ def link_txn(db: Session, admin: User, txn: BankTxn, customer: Customer, *, save
             crud.update(db, Payer, payer.id, {"customer_id": customer.id, "active": True}, commit=False)
     settle_claims(db, customer.id, txn)
     return payment
+
+
+def release_txn(db: Session, txn: BankTxn, note: str) -> None:
+    """Credit wapas "Pehchaan baaki" (entry hati / galat juda): uske dave phir pending. Does not commit."""
+    for claim in crud.list_all(db, Visit, filters={"bank_txn_id": txn.id}):
+        crud.update(db, Visit, claim.id, {"claim_status": "pending", "bank_txn_id": None}, commit=False)
+    crud.update(db, BankTxn, txn.id, {"status": "unknown", "payment_id": None, "match_note": note[:200]},
+                commit=False)
 
 
 def settle_claims(db: Session, customer_id: int, txn: BankTxn) -> None:

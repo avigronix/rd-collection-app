@@ -95,6 +95,7 @@ FLAG_TIME = "time_farak"
 FLAG_OLD_PHONE = "purane_phone_se"
 FLAG_SCOPE = "scope_ke_bahar"
 FLAG_COLLECTOR_EDIT = "collector_ne_badla"
+FLAG_ONLINE_TWICE = "online_shayad_double"
 FLAG_LABELS = {
     "advance_limit_se_aage": "Advance limit se aage (purana niyam)",
     FLAG_OVER_ALL: "Saari kisht se zyada paisa",
@@ -103,6 +104,7 @@ FLAG_LABELS = {
     FLAG_OLD_PHONE: "Purane (badle gaye) phone se entry",
     FLAG_SCOPE: "Ye customer is collector ka nahi hai",
     FLAG_COLLECTOR_EDIT: "Collector ne entry badli",
+    FLAG_ONLINE_TWICE: "Online shayad do baar — statement se pehle hi jud chuka (check karein)",
 }
 
 

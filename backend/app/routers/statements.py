@@ -189,8 +189,8 @@ def undo(txn_id: int, body: UndoIn, admin: User = Depends(admin_only), db: Sessi
     dobara chalta hai (audit me record). forget_payer => bhejne wala ab apne aap nahi judega."""
     txn = get_txn(db, txn_id, "matched", "not_rd")
     old = {"status": txn.status, "payment_id": txn.payment_id}
-    if txn.payment_id:
-        payment = crud.get(db, Payment, txn.payment_id)
+    # statement se bani entry hatao (haath ki Online entry me gina tha to wo entry bachi rehti hai, sirf alag)
+    for payment in crud.list_all(db, Payment, filters={"bank_txn_id": txn.id}):
         # bank_txn_id khaali + naya client_id: baad me sahi account me dobara jud sake
         crud.update(db, Payment, payment.id, {"active": False, "bank_txn_id": None,
                                               "client_id": uuid.uuid4()}, commit=False)
@@ -203,10 +203,7 @@ def undo(txn_id: int, body: UndoIn, admin: User = Depends(admin_only), db: Sessi
         payer = matching.find_payer(db, txn.payer_name, txn.payer_bank, txn.payer_vpa_masked, active_only=False)
         if payer:
             crud.update(db, Payer, payer.id, {"active": False}, commit=False)
-    for claim in crud.list_all(db, Visit, filters={"bank_txn_id": txn.id}):
-        crud.update(db, Visit, claim.id, {"claim_status": "pending", "bank_txn_id": None}, commit=False)
-    crud.update(db, BankTxn, txn.id, {"status": "unknown", "payment_id": None,
-                                      "match_note": "Wapas liya: " + body.reason[:180]}, commit=False)
+    matching.release_txn(db, txn, "Wapas liya: " + body.reason)
     crud.add_audit(db, user_id=admin.id, table_name="bank_txns", row_id=txn.id, action="undo",
                    old_values=old, new_values={"status": "unknown"}, reason=body.reason)
     db.commit()

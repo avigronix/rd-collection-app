@@ -5,7 +5,7 @@ nahi diya (handover confirm). Admin: sab + edit/delete (wajah ke saath).
 create_payment() is the ONE function that saves an entry; sync push and statement matching use it too."""
 import uuid
 from collections import defaultdict
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -20,6 +20,7 @@ from app.logic.allocation import (
     BAND,
     FLAG_ACCOUNT_BAND,
     FLAG_COLLECTOR_EDIT,
+    FLAG_ONLINE_TWICE,
     FLAG_SCOPE,
     ZERO,
     account_label,
@@ -29,7 +30,7 @@ from app.logic.allocation import (
     rupees,
 )
 from app.logic.dates import INDIA, today_india
-from app.models import Allocation, AuditLog, Customer, Handover, Payment, RdAccount, User
+from app.models import Allocation, AuditLog, BankTxn, Customer, Handover, Payment, RdAccount, User
 from app.schemas import (OkOut, Page, PageParams, PaymentDetail, PaymentEdit, PaymentHistoryRow, PaymentIn,
                          PaymentOut)
 
@@ -141,9 +142,18 @@ def payment_detail(db: Session, payment: Payment, already_saved: bool = False) -
 # ---------------------------------------------------------------- create (also used by sync + statement)
 
 
+def bank_twin(db: Session, customer_id: int, fields: dict) -> bool:
+    """Statement se bani online entry: same customer, same amount, ±2 din => haath wali shayad double."""
+    from app.logic.matching import CLAIM_DAYS
+    day = fields["received_on"]
+    return crud.count(db, Payment, filters={"customer_id": customer_id, "mode": "online", "amount": fields["amount"]},
+                      where=[Payment.bank_txn_id.is_not(None), Payment.received_on >= day - timedelta(days=CLAIM_DAYS),
+                             Payment.received_on <= day + timedelta(days=CLAIM_DAYS)]) > 0
+
+
 def create_payment(db: Session, user: User, body: PaymentIn, device_id: str | None, save: bool = True,
                    preview: bool = False, never_refuse: bool = False, flags: list[str] | None = None,
-                   from_sync: bool = False, message: bool = True) -> dict:
+                   from_sync: bool = False, message: bool = True, from_bank: bool = False) -> dict:
     """Save one entry (idempotent by client_id), run allocation, write audit.
     preview=True => only calculate; the caller rolls back.
     never_refuse=True => money already taken (phone sync) or already in the bank (statement):
@@ -159,6 +169,8 @@ def create_payment(db: Session, user: User, body: PaymentIn, device_id: str | No
             raise HTTPException(400, "Customer ka koi chalu khata nahi (sab band) — entry nahi ho sakti")
         flags.append(FLAG_ACCOUNT_BAND)
     fields = build_fields(db, user, body.model_dump(), from_sync=from_sync)
+    if fields["mode"] == "online" and not from_bank and bank_twin(db, customer.id, fields):
+        flags.append(FLAG_ONLINE_TWICE)  # haath ki Online entry, par statement se ye paisa pehle hi aa chuka
     payment, created = crud.upsert_by_client_id(db, Payment, {
         **fields, "client_id": body.client_id, "rd_account_id": None, "customer_id": customer.id,
         "device_id": device_id, "device_time": body.device_time, "receipt_no": body.receipt_no,
@@ -316,6 +328,12 @@ def delete_payment(payment_id: int, reason: str = Query(..., min_length=3, descr
     """Entry hatao (sirf admin). Data mitta nahi; audit me record; hisaab dobara chalta hai."""
     payment = crud.get_or_404(db, Payment, payment_id, filters={"active": True})
     crud.update(db, Payment, payment.id, {"active": False, "edited_at": datetime.now(timezone.utc)}, commit=False)
+    # bank ka paisa gum na ho: is entry se jude credit wapas "Pehchaan baaki" (sahi customer me dobara jodein)
+    from app.logic.matching import release_txn
+    for txn in crud.list_all(db, BankTxn, filters={"payment_id": payment.id}):
+        release_txn(db, txn, "Entry hati: " + reason)
+    if payment.bank_txn_id:  # naya client_id: wahi UTR baad me dobara jud sake
+        crud.update(db, Payment, payment.id, {"bank_txn_id": None, "client_id": uuid.uuid4()}, commit=False)
     reallocate_customer(db, payment.customer_id)
     messages.payment_changed(db, payment, payment.amount, deleted=True)
     crud.add_audit(db, user_id=admin.id, table_name="payments", row_id=payment.id, action="delete",
