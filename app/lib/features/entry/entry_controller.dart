@@ -39,7 +39,6 @@ class EntryController extends GetxController {
   final mode = 'cash'.obs; // cash | online (collector: sirf cash)
   final collectedBy = Rxn<int>(); // null = khud
   final paidBy = Rxn<String>(); // parivaar: aaj kisne diya (null = customer khud). Sirf likha rehta hai
-  final receivedOn = Fmt.todayIndia().obs; // collector: badal nahi sakta
 
   // hisaab (har akshar par, phone me)
   final result = Rxn<HisaabResult>();
@@ -59,7 +58,6 @@ class EntryController extends GetxController {
   LocalDb get _db => Get.find<LocalDb>();
   AuthService get _auth => Get.find<AuthService>();
   bool get isAdmin => _auth.user.value?.isAdmin ?? false;
-  bool get isToday => receivedOn.value == Fmt.todayIndia();
 
   int? get amountPaise {
     final p = Fmt.toPaise(amount.text);
@@ -192,7 +190,7 @@ class EntryController extends GetxController {
       if (c.localOnly) 'customer_client_id': c.clientId else 'customer_id': c.id,
       'amount': Fmt.paiseToText(amountPaise ?? 0),
       'mode': isAdmin ? mode.value : 'cash',
-      'received_on': Fmt.apiDate(isAdmin ? receivedOn.value : Fmt.todayIndia()),
+      'received_on': Fmt.apiDate(Fmt.todayIndia()), // nayi entry hamesha aaj ki (purani date: Entry badlo se)
       if (isAdmin && mode.value == 'cash' && collectedBy.value != null) 'collected_by': collectedBy.value,
       if (needReason && reason.text.trim().isNotEmpty) 'reason': reason.text.trim(),
       if (note.text.trim().isNotEmpty) 'note': note.text.trim(),

@@ -164,40 +164,18 @@ class EntryView extends GetView<EntryController> {
               ]),
             ],
             const Divider(height: 28),
-            InkWell(
+            Padding(
               key: const ValueKey('received-on'),
-              onTap: controller.isAdmin ? () => _pickReceived(context) : null,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                child: Row(children: [
-                  const Expanded(child: Text(S.receivedOn)),
-                  Text(
-                    controller.isToday
-                        ? S.todayDate('${Fmt.shortDate(controller.receivedOn.value)} ${controller.receivedOn.value.year}')
-                        : Fmt.date(controller.receivedOn.value),
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  if (controller.isAdmin) const Icon(Icons.chevron_right, color: AppColors.muted),
-                ]),
-              ),
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Row(children: [
+                const Expanded(child: Text(S.receivedOn)),
+                Text(S.todayDate('${Fmt.shortDate(Fmt.todayIndia())} ${Fmt.todayIndia().year}'),
+                    style: const TextStyle(fontWeight: FontWeight.w700)),
+              ]),
             ),
-            if (!controller.isAdmin)
-              const Text(S.collectorTodayOnly, style: TextStyle(color: AppColors.muted, fontSize: 12)),
           ]),
         ),
       );
-
-  Future<void> _pickReceived(BuildContext context) async {
-    final today = Fmt.todayIndia();
-    final d = await showDatePicker(
-      context: context,
-      initialDate: controller.receivedOn.value,
-      firstDate: DateTime(today.year - 6),
-      lastDate: today,
-      helpText: S.receivedOn,
-    );
-    if (d != null) controller.receivedOn.value = d;
-  }
 
   /// Cash (amber) / Online (indigo): chuna hua bhara rang, doosra halka.
   Widget _toggle(String label, IconData icon, Color color, bool on, VoidCallback tap) => on
