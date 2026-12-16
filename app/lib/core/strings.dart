@@ -289,6 +289,7 @@ class S {
   static const savedOnPhone = 'Phone me save — net aane par server par jayega';
   static const needNetForEdit = 'Badalne ke liye net chahiye';
   static String khateCount(int n) => n == 1 ? '1 khata' : '$n khate';
+  static const collectorTodayOnly = 'Collector ki entry hamesha aaj ki hoti hai';
   static const ruleHelp = 'Paisa apne aap lagega: pehle sabse purane baaki din (sab khaton me, purana khata pehle), '
       'phir aaj, phir aage ke din.';
   static const calendarLive = 'CALENDAR (is entry ke baad)';
