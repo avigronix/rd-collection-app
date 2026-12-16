@@ -116,13 +116,13 @@ def txns_out(db: Session, txns: list[BankTxn]) -> list[dict]:
 def list_bank_txns(
     tab: str = Query("unknown", pattern="^(unknown|matched|not_rd)$", description=", ".join(
         f"{k} = {v}" for k, v in TABS.items())),
-    txn_date: str | None = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$", description="Sirf is din ke (YYYY-MM-DD)"),
+    txn_date: date | None = Query(None, description="Sirf is din ke (YYYY-MM-DD)"),
     p: PageParams = Depends(), admin: User = Depends(admin_only), db: Session = Depends(get_db),
 ):
     """Online milan ke tabs. customer_name/account_code: matched me jahan gaya, unknown me sujhav."""
     filters = {"status": tab}
     if txn_date:
-        filters["txn_date"] = date.fromisoformat(txn_date)
+        filters["txn_date"] = txn_date
     page = crud.list_page(db, BankTxn, filters=filters, order_by=[BankTxn.txn_date.desc(), BankTxn.id.desc()],
                           page=p.page, page_size=p.page_size)
     page["items"] = txns_out(db, page["items"])
