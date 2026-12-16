@@ -461,6 +461,9 @@ class VisitOut(ORMModel):
     flags: list[str] | None
     created_at: datetime
     already_saved: bool = False
+    mila: Decimal | None = None  # online dava: statement me ab tak kitna mila (list me)
+    customer_name: str | None = None
+    collector_name: str | None = None
 
 
 # ---------------------------------------------------------------- sync

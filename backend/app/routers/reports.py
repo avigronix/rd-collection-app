@@ -13,7 +13,7 @@ from app.db import get_db
 from decimal import Decimal
 
 from app.logic import matching, post_office as po, reports
-from app.logic.allocation import BAND, FLAG_LABELS, account_label, account_summaries
+from app.logic.allocation import BAND, FLAG_LABELS, ZERO, account_label, account_summaries
 from app.logic.dates import month_start, today_india
 from app.models import (AuditLog, BankTxn, Complaint, Customer, Device, Handover, Message, Payment, RdAccount,
                         User, Visit)
@@ -89,8 +89,10 @@ def dashboard(admin: User = Depends(admin_only), db: Session = Depends(get_db)):
     sync_pending = db.scalar(select(func.coalesce(func.sum(Device.pending_count), 0)))
     bank_today = matching.bank_summary(db, today)
     bank_all = matching.bank_summary(db, None)
-    claims = db.execute(select(func.count(), func.coalesce(func.sum(Visit.amount), 0)).where(
-        Visit.result == "online", Visit.claim_status == "pending")).one()
+    open_ids = db.scalars(select(Visit.customer_id).where(Visit.result == "online",
+                                                         Visit.claim_status == "pending").distinct()).all()
+    left = matching.claims_left(db, open_ids)
+    claims = (len(left), sum((c.amount - got for c, got in left), ZERO))
     return {
         "statement_matched_today": bank_today.get("matched", (0, 0))[1],
         "bank_unknown_amount": bank_all.get("unknown", (0, 0))[1],

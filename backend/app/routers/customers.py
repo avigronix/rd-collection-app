@@ -6,12 +6,13 @@ from sqlalchemy.orm import Session
 from app import crud
 from decimal import Decimal
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import or_, select
 
 from app.auth import customer_scope, hash_secret, require_role
 from app.db import get_db
+from app.logic.matching import claims_left
 from app.logic.qr_code import ensure_customer_code
-from app.models import Customer, RdAccount, User, Visit
+from app.models import Customer, RdAccount, User
 from app.routers.accounts import accounts_out, qr_out
 from app.routers.share import khata_url
 from app.schemas import (
@@ -43,12 +44,10 @@ def check_collector(db: Session, collector_id: int | None) -> None:
 
 def claims_pending(db: Session, customer_ids: list[int]) -> dict[int, Decimal]:
     """Collector ne "Online diya" bataya par statement me abhi nahi aaya (customer id => ₹)."""
-    if not customer_ids:
-        return {}
-    rows = db.execute(select(Visit.customer_id, func.sum(Visit.amount)).where(
-        Visit.customer_id.in_(customer_ids), Visit.result == "online", Visit.claim_status == "pending")
-        .group_by(Visit.customer_id)).all()
-    return {c: amount for c, amount in rows}
+    out: dict[int, Decimal] = {}
+    for claim, got in claims_left(db, customer_ids):  # sirf bacha hua: ₹500 bataya, ₹300 aaya => ₹200
+        out[claim.customer_id] = out.get(claim.customer_id, Decimal("0")) + claim.amount - got
+    return out
 
 
 def customer_detail(db: Session, customer: Customer) -> dict:

@@ -16,7 +16,7 @@ from app.logic import matching, messages
 from app.logic.allocation import reallocate_customer
 from app.logic.hdfc_parser import credit_details, parse
 from app.logic.statement_reader import MAX_BYTES, PASSWORD_REQUIRED, StatementError, open_statement
-from app.models import BankTxn, Customer, Payer, Payment, RdAccount, Statement, User, Visit
+from app.models import BankTxn, Customer, Payer, Payment, RdAccount, Statement, User
 from app.schemas import (BankDayOut, BankSummaryOut, BankTxnOut, LinkIn, OkOut, Page, PageParams, PayerOut, StatementOut, UndoIn,
                          UploadOut)
 

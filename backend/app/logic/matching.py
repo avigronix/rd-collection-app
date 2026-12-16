@@ -156,13 +156,14 @@ def release_txn(db: Session, txn: BankTxn, note: str) -> None:
                 commit=False)
 
 
-def settle_claims(db: Session, customer_id: int, txn: BankTxn) -> None:
-    """Collector ke "Online diya ₹X" dave: us customer ka online paisa (dave ke din ±2 din me) dave jitna ho
-    gaya => matched (purane dave pehle; ek rupaya do dave me nahi ginta)."""
+def claim_progress(db: Session, customer_id: int) -> list[tuple[Visit, object]]:
+    """Customer ke khule dave (pending / not_found) + har dave ke liye uske ±2 din me kitna online paisa mila.
+    Purane dave pehle; ek rupaya do dave me nahi ginta (₹500 bataya, ₹300 aaya => mila 300, baaki 200)."""
     claims = crud.list_all(db, Visit, filters={"customer_id": customer_id, "result": "online"},
-                           where=[Visit.claim_status.in_(["pending", "not_found"])], order_by=[Visit.visit_on])
+                           where=[Visit.claim_status.in_(["pending", "not_found"])],
+                           order_by=[Visit.visit_on, Visit.id])
     if not claims:
-        return
+        return []
     low = min(c.visit_on for c in claims) - timedelta(days=CLAIM_DAYS)
     high = max(c.visit_on for c in claims) + timedelta(days=CLAIM_DAYS)
     pays = crud.list_all(db, Payment, filters={"customer_id": customer_id, "mode": "online"},
@@ -170,19 +171,38 @@ def settle_claims(db: Session, customer_id: int, txn: BankTxn) -> None:
                          order_by=[Payment.received_on, Payment.id])
     used = {v.bank_txn_id for v in crud.list_all(db, Visit, filters={"customer_id": customer_id,
                                                                      "claim_status": "matched"})} - {None}
-    free = [p for p in pays if p.bank_txn_id not in used]
+    free = [[p, p.amount] for p in pays if p.bank_txn_id is None or p.bank_txn_id not in used]  # [entry, bacha]
+    out = []
     for claim in claims:
-        window = [p for p in free if abs((p.received_on - claim.visit_on).days) <= CLAIM_DAYS]
-        got, take = ZERO, []
-        for p in window:
+        got = ZERO
+        for item in free:
             if got >= claim.amount:
                 break
-            got += p.amount
-            take.append(p)
+            if item[1] <= 0 or abs((item[0].received_on - claim.visit_on).days) > CLAIM_DAYS:
+                continue
+            take = min(item[1], claim.amount - got)
+            got += take
+            item[1] -= take
+        out.append((claim, got))
+    return out
+
+
+def settle_claims(db: Session, customer_id: int, txn: BankTxn | None = None) -> None:
+    """Collector ke "Online diya ₹X" dave: us customer ka online paisa (dave ke din ±2 din me) dave jitna ho
+    gaya => matched. Kam mila => khula rehta hai (sirf bacha hua "Statement baaki" dikhta hai). Does not commit."""
+    for claim, got in claim_progress(db, customer_id):
         if got >= claim.amount:
-            crud.update(db, Visit, claim.id, {"claim_status": "matched",
-                                              "bank_txn_id": take[-1].bank_txn_id or txn.id}, commit=False)
-            free = [p for p in free if p not in take]
+            crud.update(db, Visit, claim.id, {"claim_status": "matched", "bank_txn_id": txn.id if txn else None},
+                        commit=False)
+
+
+def claims_left(db: Session, customer_ids) -> list[tuple[Visit, object]]:
+    """Pending dave jinka poora paisa abhi nahi mila: [(dava, kitna mila)]."""
+    ids = {c for (c,) in db.execute(select(Visit.customer_id).where(
+        Visit.customer_id.in_(list(customer_ids)), Visit.result == "online", Visit.claim_status == "pending")
+        .distinct()).all()} if customer_ids else set()
+    return [(c, got) for cid in sorted(ids) for c, got in claim_progress(db, cid)
+            if c.claim_status == "pending" and got < c.amount]
 
 
 # ---------------------------------------------------------------- one credit
@@ -255,9 +275,14 @@ def mark_missing_claims(db: Session, upto: date, days: int) -> int:
     """'Online diya' bataya, par statement (upto tak) me `days` din baad bhi nahi mila => not_found (alert)."""
     late = crud.list_all(db, Visit, where=[Visit.result == "online", Visit.claim_status == "pending",
                                            Visit.visit_on <= upto - timedelta(days=days)])
-    for v in late:
-        crud.update(db, Visit, v.id, {"claim_status": "not_found"}, commit=False)
-    return len(late)
+    late_ids, missing = {v.id for v in late}, 0
+    for customer_id in {v.customer_id for v in late}:
+        settle_claims(db, customer_id)  # haath ki Online entry se poora ho gaya ho to matched
+        for claim, got in claim_progress(db, customer_id):
+            if claim.id in late_ids and claim.claim_status == "pending":
+                crud.update(db, Visit, claim.id, {"claim_status": "not_found"}, commit=False)
+                missing += 1
+    return missing
 
 
 def bank_summary(db: Session, on: date | None) -> dict:

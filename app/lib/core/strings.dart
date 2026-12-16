@@ -583,6 +583,11 @@ class S {
 
   // alerts
   static const noAlerts = 'Koi alert nahi';
+  static const alertEntries = 'Entries';
+  static const alertClaims = 'Online dava';
+  static const noClaimAlerts = 'Sab online dave statement me mil gaye';
+  /// Collector ne "Online diya" bataya, statement me poora nahi mila: "₹500 bataya · ₹300 mila · ₹200 nahi mila".
+  static String claimGap(String said, String got, String left) => '$said bataya · $got mila · $left nahi mila';
 
   // QR / payer / khata link
   static const qrRegenerate = 'QR dobara banao';

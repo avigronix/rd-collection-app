@@ -12,7 +12,8 @@ from sqlalchemy.orm import Session
 from app import crud
 from app.auth import account_scope, customer_scope, device_id_header, require_role
 from app.db import get_db
-from app.logic.allocation import FLAG_SCOPE
+from app.logic.allocation import FLAG_SCOPE, ZERO
+from app.logic.matching import claim_progress
 from app.logic.dates import today_india
 from app.models import Customer, RdAccount, User, Visit
 from app.schemas import Page, PageParams, VisitIn, VisitOut
@@ -87,5 +88,26 @@ def list_visits(
         where.append(Visit.visit_on >= date_from)
     if date_to:
         where.append(Visit.visit_on <= date_to)
-    return crud.list_page(db, Visit, filters=filters, where=where,
+    page = crud.list_page(db, Visit, filters=filters, where=where,
                           order_by=[Visit.visit_on.desc(), Visit.id.desc()], page=p.page, page_size=p.page_size)
+    page["items"] = visits_out(db, page["items"])
+    return page
+
+
+def visits_out(db: Session, visits: list[Visit]) -> list[dict]:
+    """Naam + online dave ka 'kitna mila' (₹500 bataya · ₹300 mila)."""
+    names = {c.id: c.name for c in crud.list_all(db, Customer, filters={"id": {v.customer_id for v in visits}},
+                                                 only_active=False)} if visits else {}
+    users = {u.id: u.name for u in crud.list_all(db, User, filters={"id": {v.collector_id for v in visits}},
+                                                 only_active=False)} if visits else {}
+    mila = {}
+    for cid in {v.customer_id for v in visits if v.result == "online" and v.claim_status != "matched"}:
+        mila.update({c.id: got for c, got in claim_progress(db, cid)})
+    out = []
+    for v in visits:
+        data = VisitOut.model_validate(v).model_dump()
+        data.update(customer_name=names.get(v.customer_id), collector_name=users.get(v.collector_id))
+        if v.result == "online":
+            data["mila"] = v.amount if v.claim_status == "matched" else mila.get(v.id, ZERO)
+        out.append(data)
+    return out
