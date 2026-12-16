@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app import crud
 from app.auth import account_scope, customer_scope, require_role
 from app.db import get_db
-from app.logic.allocation import (BAND, ZERO, account_dues, account_label, account_summaries, paid_by_day,
+from app.logic.allocation import (BAND, ZERO, account_dues, account_label, account_summaries, claim_days, paid_by_day,
                                   reallocate_account)
 from app.logic import messages
 from app.logic.dates import maturity_from, month_days, parse_month, today_india
@@ -210,6 +210,8 @@ def month_out(db: Session, account: RdAccount, m: str | None) -> dict:
                Allocation.for_date <= days[-1]).distinct()
     ).all():
         received.setdefault(day, []).append(got_on)
+    from app.routers.customers import claims_pending  # yahan, warna import ka gol chakkar
+    online = claim_days(db, account, claims_pending(db, [account.customer_id]).get(account.customer_id, ZERO))
     out, jama, yog = [], ZERO, ZERO
     for d in days:
         due, got = dues.get(d, ZERO), paid.get(d, ZERO)
@@ -226,6 +228,8 @@ def month_out(db: Session, account: RdAccount, m: str | None) -> dict:
         else:
             status = "aage"
         out.append({"date": d, "weekday": d.strftime("%A"), "due": due, "paid": got,
-                    "status": status, "is_today": d == today, "received_on": sorted(received.get(d, []))})
+                    "status": status, "is_today": d == today, "received_on": sorted(received.get(d, [])),
+                    "online": online.get(d, ZERO)})
     return {"rd_account_id": account.id, "month": days[0].strftime("%Y-%m"),
-            "jama": jama, "yog": yog, "shesh": max(yog - jama, ZERO), "days": out}
+            "jama": jama, "yog": yog, "shesh": max(yog - jama, ZERO), "days": out,
+            "online": sum((online.get(d, ZERO) for d in days), ZERO)}

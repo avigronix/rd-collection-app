@@ -97,7 +97,7 @@ class CustomerDetailView extends GetView<CustomerDetailController> {
               StatusChip(S.rdCount(accounts.length)),
               if (c.loginEnabled) const StatusChip(S.loginOn),
               if ((Fmt.toPaise(controller.claimsPending) ?? 0) > 0)
-                StatusChip.online(S.statementBaaki(Fmt.rupees(controller.claimsPending))),
+                StatusChip.online(S.statementBaakiAfter(Fmt.rupees(controller.claimsPending), controller.baakiAfterClaims)),
             ]),
           ]),
         ),

@@ -108,6 +108,14 @@ Widget _hero() {
               highlight: baaki > 0 ? const Color(0xFFFECACA) : const Color(0xFFBBF7D0)),
         ),
       ]),
+      if (c.claimPaise.value > 0) ...[
+        const SizedBox(height: 10),
+        Text(
+            S.statementBaakiAfter(Fmt.rupees(Fmt.paiseToText(c.claimPaise.value)),
+                baaki > c.claimPaise.value ? Fmt.rupees(Fmt.paiseToText(baaki - c.claimPaise.value)) : null),
+            key: const ValueKey('home-claim'),
+            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+      ],
     ]),
   );
 }

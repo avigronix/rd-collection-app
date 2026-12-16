@@ -2,6 +2,7 @@ import 'package:get/get.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../core/formatters.dart';
 import '../../core/routes.dart';
 import '../../core/strings.dart';
 import '../../models/customer.dart';
@@ -32,6 +33,12 @@ class CustomerDetailController extends GetxController {
 
   /// "Statement baaki": collector ne "Online diya" bataya, bank statement me abhi nahi aaya (baaki kam nahi hota).
   String get claimsPending => '${customer.value?.json['claims_pending'] ?? '0'}';
+
+  /// Online (statement baaki) jodne ke baad kitna baaki bachega (andaza); null = sab jama.
+  String? get baakiAfterClaims {
+    final left = accounts.fold(0, (s, a) => s + a.baakiPaise) - (Fmt.toPaise(claimsPending) ?? 0);
+    return left > 0 ? Fmt.rupees(Fmt.paiseToText(left)) : null;
+  }
 
   @override
   void onInit() {

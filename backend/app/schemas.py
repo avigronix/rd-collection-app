@@ -420,6 +420,7 @@ class DayOut(BaseModel):
     status: str  # poora | adhoora | chhoota | aage | no_due
     is_today: bool
     received_on: list[date] = []  # is din ka paisa kis tareekh ko mila
+    online: Decimal = Decimal("0")  # "Online diya" (statement baaki) ka andaza — pakka nahi, baaki kam nahi hota
 
 
 class MonthOut(BaseModel):
@@ -429,6 +430,7 @@ class MonthOut(BaseModel):
     yog: Decimal  # is mahine ka target
     shesh: Decimal  # yog - jama
     days: list[DayOut]
+    online: Decimal = Decimal("0")  # is mahine ke dino me statement baaki online ka andaza
 
 
 # ---------------------------------------------------------------- visits (online bataya / nahi diya)

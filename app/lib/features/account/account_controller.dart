@@ -161,7 +161,11 @@ class AccountController extends GetxController {
       Fmt.shortDate(d['date']),
       Fmt.rupees(d['due']),
       Fmt.rupees(d['paid']),
-      ((d['received_on'] as List?) ?? const []).map(Fmt.date).join(', ')));
+      ((d['received_on'] as List?) ?? const []).map(Fmt.date).join(', '),
+      online: (Fmt.toPaise('${d['online'] ?? 0}') ?? 0) > 0 ? Fmt.rupees('${d['online']}') : null));
+
+  /// Is mahine ke dino me "Online diya" (statement baaki) ka andaza — calendar me halka neela.
+  int get monthOnlinePaise => Fmt.toPaise('${monthData.value?['online'] ?? 0}') ?? 0;
 
   // ---------------------------------------------------------------- entries (customer ki, phone me 3 mahine)
 

@@ -1,4 +1,5 @@
 import '../core/brand.dart';
+import '../core/formatters.dart';
 import '../core/strings.dart';
 import '../core/theme.dart';
 import '../core/ui.dart';
@@ -46,6 +47,8 @@ class MonthCalendar extends StatelessWidget {
           _Legend(AppColors.dayAdhoora, S.adhoora, gradient: halfHalf),
           _Legend(AppColors.dayChhoota, S.chhoota),
           _Legend(AppColors.dayAage, S.aage),
+          if (days.any((d) => (Fmt.toPaise('${d['online'] ?? 0}') ?? 0) > 0))
+            const _Legend(AppColors.onlineChip, S.onlineAndaza),
         ]),
       ]);
 }
@@ -61,6 +64,8 @@ class _Day extends StatelessWidget {
     final today = day['is_today'] == true;
     final isNew = day['new'] == true; // is entry se bhara (Nayi Entry ka live calendar)
     final status = day['status'] as String? ?? '';
+    // "Online diya" ka andaza (statement baaki): halka neela — pakka jama nahi
+    final online = status != 'poora' && (Fmt.toPaise('${day['online'] ?? 0}') ?? 0) > 0;
     final date = DateTime.parse(day['date'] as String);
     final radius = BorderRadius.circular(10);
     return InkWell(
@@ -68,12 +73,14 @@ class _Day extends StatelessWidget {
       onTap: onTap,
       child: Container(
         decoration: BoxDecoration(
-          color: MonthCalendar.colorOf(status),
+          color: online ? AppColors.onlineChip : MonthCalendar.colorOf(status),
           // adhoora: aadha hara (jitna aaya) / aadha laal (baaki)
-          gradient: status == 'adhoora' ? MonthCalendar.halfHalf : null,
+          gradient: status == 'adhoora' && !online ? MonthCalendar.halfHalf : null,
           borderRadius: radius,
           border: today
               ? Border.all(color: Brand.primary, width: 2.5)
+              : online
+              ? Border.all(color: AppColors.online.withValues(alpha: 0.5))
               : status == 'no_due'
                   ? Border.all(color: AppColors.border)
                   : null,

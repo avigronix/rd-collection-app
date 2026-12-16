@@ -184,7 +184,8 @@ class _TodayTile extends StatelessWidget {
                     style: const TextStyle(color: AppColors.muted), maxLines: 1, overflow: TextOverflow.ellipsis),
                 if (row.claimPaise > 0) ...[
                   const SizedBox(height: 4),
-                  StatusChip.online(S.statementBaaki(Fmt.rupees(Fmt.paiseToText(row.claimPaise)))),
+                  StatusChip.online(S.statementBaakiAfter(Fmt.rupees(Fmt.paiseToText(row.claimPaise)),
+                      row.baakiPaise > row.claimPaise ? Fmt.rupees(Fmt.paiseToText(row.baakiPaise - row.claimPaise)) : null)),
                 ],
               ]),
             ),

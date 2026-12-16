@@ -185,8 +185,9 @@ class S {
   static const edited = 'Edited';
   static const cash = 'Cash';
   static const online = 'Online';
-  static String dayInfo(String weekday, String date, String due, String paid, String milaOn) =>
-      '$weekday $date · due $due · aaya $paid${milaOn.isEmpty ? '' : ' · paisa mila $milaOn'}';
+  static String dayInfo(String weekday, String date, String due, String paid, String milaOn, {String? online}) =>
+      '$weekday $date · due $due · aaya $paid${milaOn.isEmpty ? '' : ' · paisa mila $milaOn'}'
+      '${online == null ? '' : ' · online $online statement baaki'}';
   static const qr = 'QR card';
 
   // account form
@@ -302,6 +303,12 @@ class S {
   static String extraWarn(String amount) => '$amount saari kisht se zyada hai — save hoga, admin ko alert jayega';
   static const statementBaakiHelp = 'Online diya bataya — bank statement me aane par jama hoga';
   static String statementBaaki(String amount) => 'Statement baaki $amount';
+  /// "Online diya" ka asar (andaza): after = online jodne ke baad baaki (null = sab jama).
+  static String statementBaakiAfter(String amount, String? after) =>
+      'Online $amount statement baaki · ${after == null ? 'uske baad sab jama' : 'uske baad $after baaki'}';
+  static const onlineAndaza = 'Online (statement baaki)';
+  static String onlineCalendarNote(String amount) =>
+      'Neele din: $amount online bataya hai — bank statement aane par pakka jama hoga';
   static const noteLabel = 'Note (zaroori nahi)';
   static String saveAndSend(String channel) => 'Save + ${channel == 'sms' ? 'SMS' : 'WhatsApp'} bhejo';
   static const saveOnly = 'Sirf save karo';

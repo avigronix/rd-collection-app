@@ -393,6 +393,20 @@ def account_summaries(db: Session, accounts: list[RdAccount]) -> dict[int, dict]
     }
 
 
+def claim_days(db: Session, account: RdAccount, claim: Decimal) -> dict[date, Decimal]:
+    """Collector ka "Online diya" (statement baaki) is khate ke kin dino me jayega — sirf ANDAZA dikhane ke liye
+    (calendar halka neela). Kuch save nahi hota; pakka tab jab bank statement aaye. Niyam wahi FIFO (4.2)."""
+    if claim <= 0:
+        return {}
+    accounts = customer_accounts(db, account.customer_id)
+    slots = customer_slots(db, accounts)
+    had = db.scalar(select(func.coalesce(func.sum(Allocation.amount), 0))
+                    .where(Allocation.rd_account_id.in_([a.id for a in accounts])))
+    before, after = fill_total(slots, Decimal(had)), fill_total(slots, Decimal(had) + claim)
+    return {day: amt - before.get((acc, day), ZERO) for (acc, day), amt in after.items()
+            if acc == account.id and amt > before.get((acc, day), ZERO)}
+
+
 def paid_by_day(db: Session, account_id: int, start: date, end: date) -> dict[date, Decimal]:
     rows = db.execute(
         select(Allocation.for_date, Allocation.amount)

@@ -242,7 +242,15 @@ class AccountView extends GetView<AccountController> {
 
   Widget _calendar() {
     if (controller.monthData.value != null) {
-      return MonthCalendar(days: controller.days, onTapDay: controller.showDay);
+      final online = controller.monthOnlinePaise;
+      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        MonthCalendar(days: controller.days, onTapDay: controller.showDay),
+        if (online > 0) ...[
+          const SizedBox(height: 8),
+          Text(S.onlineCalendarNote(Fmt.rupees(Fmt.paiseToText(online))),
+              key: const ValueKey('online-note'), style: const TextStyle(color: AppColors.onlineChipText, fontSize: 13)),
+        ],
+      ]);
     }
     if (controller.monthError.value.isNotEmpty) {
       return ErrorState(message: controller.monthError.value, onRetry: controller.loadMonth);

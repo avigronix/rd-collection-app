@@ -26,6 +26,9 @@ class CustomerHomeController extends GetxController {
   int get totalJamaPaise => accounts.fold(0, (sum, a) => sum + (Fmt.toPaise(a.totalJama) ?? 0));
   int get baakiPaise => accounts.fold(0, (sum, a) => sum + a.baakiPaise);
 
+  /// Collector ne "Online diya" likha, bank statement abhi nahi aaya (paise me) — andaza dikhane ko.
+  final claimPaise = 0.obs;
+
   @override
   void onInit() {
     super.onInit();
@@ -37,6 +40,7 @@ class CustomerHomeController extends GetxController {
     try {
       final me = await _api.myInfo();
       name.value = me['name'].toString();
+      claimPaise.value = Fmt.toPaise('${me['claims_pending'] ?? 0}') ?? 0;
       accounts.assignAll((me['accounts'] as List).map((e) => RdAccount(Map<String, dynamic>.from(e as Map))));
       await loadComplaints();
     } on AppError catch (e) {
