@@ -141,21 +141,37 @@ class Hisaab {
 
   static String _short(DateTime d) => Fmt.shortDate(d);
 
-  /// [(12 Dec, 100), (13 Dec, 100)] => "12–13 Dec ₹200"; ek din => "12 Dec ₹100".
-  static String daysText(List<(DateTime, int)> rows) {
+  /// [(12 Dec, 100), (13 Dec, 100)] => "12–13 Dec"; ek din => "12 Dec".
+  static String daysRange(List<(DateTime, int)> rows) {
     final days = rows.map((r) => r.$1).toList()..sort();
-    final total = rows.fold(0, (s, r) => s + r.$2);
-    if (days.first == days.last) return '${_short(days.first)} ${_rs(total)}';
+    if (days.first == days.last) return _short(days.first);
     final sameMonth = days.first.month == days.last.month && days.first.year == days.last.year;
-    return '${sameMonth ? days.first.day : _short(days.first)}–${_short(days.last)} ${_rs(total)}';
+    return '${sameMonth ? days.first.day : _short(days.first)}–${_short(days.last)}';
+  }
+
+  /// [(12 Dec, 100), (13 Dec, 100)] => "12–13 Dec ₹200"; ek din => "12 Dec ₹100".
+  static String daysText(List<(DateTime, int)> rows) => '${daysRange(rows)} ${_rs(rows.fold(0, (s, r) => s + r.$2))}';
+
+  /// Is entry ka paisa khata-wise: {khata id: [(din, paise)]} — khaton ka kram wahi jo bharne ka.
+  static Map<int, List<(DateTime, int)>> byAccount(HisaabResult r) {
+    final out = <int, List<(DateTime, int)>>{};
+    for (final (acc, day, v) in r.parts) {
+      (out[acc] ??= []).add((day, v));
+    }
+    return out;
+  }
+
+  /// Khata aaj chal raha hai? (due shuru ho chuke aur aakhri due din abhi aage). Purani kisht wale khate
+  /// ke due agle mahine se shuru hote hain — tab tak "roz kul" me nahi gine jate.
+  static bool runningOn(Map<String, dynamic> a, DateTime today) {
+    if (band.contains(a['status'])) return false;
+    final from = _date(a['dues_from'] ?? a['opening_date']);
+    return !from.isAfter(today) && !lastDueDay(a).isBefore(today);
   }
 
   /// "₹600 = 3–8 Dec ₹600" / "₹1,000 = RD ..1234: 1–6 Dec ₹600 · Khata 2: 4–5 Dec ₹400" / "· ₹X kisht se zyada".
   static String text(int amount, HisaabResult r, Map<int, String> labels) {
-    final byAccount = <int, List<(DateTime, int)>>{};
-    for (final (acc, day, v) in r.parts) {
-      (byAccount[acc] ??= []).add((day, v));
-    }
+    final byAccount = Hisaab.byAccount(r);
     final bits = <String>[
       for (final e in byAccount.entries)
         byAccount.length > 1 && (labels[e.key] ?? '').isNotEmpty

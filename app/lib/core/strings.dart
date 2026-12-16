@@ -307,6 +307,10 @@ class S {
   static const saveOnly = 'Sirf save karo';
   static const enterAmount = 'Amount daalein';
   static const reasonNeeded = 'Wajah likhein (kam se kam 3 akshar)';
+  static String rozKul(String total, String parts) => 'Roz kul $total = $parts';
+  static String startsOn(String label, String date) => '$label: $date se shuru';
+  static const splitTitle = 'KIS KHATE ME KITNA';
+  static const extraShort = 'Saari kisht se zyada';
   static const previewGuess = 'Andaza (net nahi) — sync ke baad pakka';
 
   // raseed

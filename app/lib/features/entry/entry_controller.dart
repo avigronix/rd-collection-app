@@ -86,6 +86,30 @@ class EntryController extends GetxController {
   bool get blocked => accounts.isEmpty || (allBand && !isAdmin);
   bool get needReason => allBand && isAdmin;
 
+  /// Roz kitna aana hai: aaj chal rahe har khate ka roz ka amount (paise). Ek se zyada ho tabhi dikhate hain.
+  List<(RdAccount, int)> get dailyParts => [
+        for (final a in openAccounts)
+          if (Hisaab.runningOn(a.json, Fmt.todayIndia())) (a, Fmt.toPaise(a.json['daily_amount'].toString()) ?? 0),
+      ];
+
+  /// Khate jinke due abhi shuru nahi hue (purani kisht jama): "RD ..9123: 01-01-2027 se".
+  List<RdAccount> get notStarted => [
+        for (final a in openAccounts)
+          if (DateTime.parse(a.duesFrom).isAfter(Fmt.todayIndia())) a,
+      ];
+
+  /// Is entry ka paisa khata-wise: (khata, din "16–19 Dec", paise). Preview me har khata alag line.
+  List<(RdAccount, String, int)> get split {
+    final r = result.value;
+    if (r == null || amountPaise == null) return const [];
+    final byId = {for (final a in accounts) a.id: a};
+    return [
+      for (final e in Hisaab.byAccount(r).entries)
+        if (byId[e.key] != null)
+          (byId[e.key]!, Hisaab.daysRange(e.value), e.value.fold(0, (s, v) => s + v.$2)),
+    ];
+  }
+
   /// Jodne ka text: "₹600 = 1–6 Dec ₹600".
   String get hisaabText {
     final r = result.value, amt = amountPaise;

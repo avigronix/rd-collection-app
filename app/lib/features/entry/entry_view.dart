@@ -214,33 +214,53 @@ class EntryView extends GetView<EntryController> {
           label: Text(label),
         );
 
-  /// "₹600 = 1–6 Dec ₹600" + niyam; saari kisht se zyada => peeli chetavani (save hota hai, admin ko alert).
+  /// Kis khate me kitna: upar "Roz kul", phir har khata alag line (naam, din, ₹). Saari kisht se zyada => peeli.
   Widget _previewBox() {
-    final text = controller.hisaabText;
-    final extra = controller.result.value?.extra ?? 0;
+    final split = controller.split;
+    final daily = controller.dailyParts;
+    final extra = controller.amountPaise == null ? 0 : (controller.result.value?.extra ?? 0);
+    String rs(int p) => Fmt.rupees(Fmt.paiseToText(p));
+    const muted = TextStyle(color: AppColors.muted, fontSize: 12);
     return Container(
       key: const ValueKey('preview'),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(color: AppColors.brandSoft, borderRadius: BorderRadius.circular(14)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        if (text.isNotEmpty)
-          Row(children: [
-            const Icon(Icons.check, color: Brand.primary, size: 20),
-            const SizedBox(width: 8),
-            Expanded(
-                child: Text(text,
-                    style: const TextStyle(fontWeight: FontWeight.w700, color: Brand.primaryDark, fontSize: 15))),
-          ])
-        else
-          const Text(S.ruleHelp, style: TextStyle(fontSize: 13)),
-        if (extra > 0 && controller.amountPaise != null) ...[
-          const SizedBox(height: 6),
-          Text(S.extraWarn(Fmt.rupees(Fmt.paiseToText(extra))),
-              style: const TextStyle(color: AppColors.cashChipText, fontWeight: FontWeight.w600)),
-        ],
-        if (text.isNotEmpty) ...[
-          const SizedBox(height: 6),
-          const Text(S.previewGuess, style: TextStyle(color: AppColors.muted, fontSize: 12)),
+        if (daily.length > 1)
+          Text(
+            S.rozKul(rs(daily.fold(0, (s, d) => s + d.$2)), daily.map((d) => '${d.$1.label} ${rs(d.$2)}').join(' + ')),
+            key: const ValueKey('roz-kul'),
+            style: const TextStyle(fontWeight: FontWeight.w600, color: Brand.primaryDark),
+          ),
+        for (final a in controller.notStarted) Text(S.startsOn(a.label, Fmt.date(a.duesFrom)), style: muted),
+        if (daily.length > 1 || controller.notStarted.isNotEmpty) const SizedBox(height: 10),
+        if (split.isEmpty && extra == 0)
+          const Text(S.ruleHelp, style: TextStyle(fontSize: 13))
+        else ...[
+          const Text(S.splitTitle, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.muted)),
+          for (final (acc, days, paise) in split)
+            Padding(
+              key: ValueKey('split-${acc.id}'),
+              padding: const EdgeInsets.only(top: 8),
+              child: Row(children: [
+                const Icon(Icons.check_circle, color: Brand.primary, size: 20),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(acc.label, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                    Text(days, style: muted),
+                  ]),
+                ),
+                Text(rs(paise),
+                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17, color: Brand.primaryDark)),
+              ]),
+            ),
+          if (extra > 0) ...[
+            const SizedBox(height: 8),
+            Text(S.extraWarn(rs(extra)), style: const TextStyle(color: AppColors.cashChipText, fontWeight: FontWeight.w600)),
+          ],
+          const SizedBox(height: 8),
+          const Text(S.previewGuess, style: muted),
         ],
       ]),
     );
