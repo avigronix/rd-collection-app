@@ -98,16 +98,26 @@ class EntryController extends GetxController {
           if (DateTime.parse(a.duesFrom).isAfter(Fmt.todayIndia())) a,
       ];
 
-  /// Is entry ka paisa khata-wise: (khata, din "16–19 Dec", paise). Preview me har khata alag line.
-  List<(RdAccount, String, int)> get split {
-    final r = result.value;
-    if (r == null || amountPaise == null) return const [];
+  /// Kis khate me kitna (preview + raseed): [{label, days "16–19 Dec", amount, till}].
+  /// till = is entry ke baad khata kis din tak poora bhara (filled = entry ke baad ka bharaav).
+  List<Map<String, String>> splitRows(List<(int, DateTime, int)> parts, Map<(int, DateTime), int> filled) {
     final byId = {for (final a in accounts) a.id: a};
+    final till = Hisaab.paidTill(_jsons, filled, skipSundays: _skipSundays);
     return [
-      for (final e in Hisaab.byAccount(r).entries)
-        if (byId[e.key] != null)
-          (byId[e.key]!, Hisaab.daysRange(e.value), e.value.fold(0, (s, v) => s + v.$2)),
+      for (final e in Hisaab.group(parts).entries)
+        {
+          'label': byId[e.key]?.label ?? '',
+          'days': Hisaab.daysRange(e.value),
+          'amount': Fmt.paiseToText(e.value.fold(0, (s, v) => s + v.$2)),
+          if (till[e.key] != null) 'till': Fmt.apiDate(till[e.key]!),
+        },
     ];
+  }
+
+  /// Amount likhte hi: is entry ka paisa khata-wise (phone ka hisaab).
+  List<Map<String, String>> get split {
+    final r = result.value;
+    return r == null || amountPaise == null ? const [] : splitRows(r.parts, r.after);
   }
 
   /// Jodne ka text: "₹600 = 1–6 Dec ₹600".
@@ -279,6 +289,10 @@ class EntryController extends GetxController {
           'customer_id': customer.value!.id,
           'collector_name': data['mode'] == 'online' ? 'Online' : _liya(),
           'allocation_text': hisaabText,
+          'shares': {
+            for (final e in Hisaab.group(result.value?.parts ?? const []).entries)
+              '${e.key}': Fmt.paiseToText(e.value.fold(0, (s, v) => s + v.$2)),
+          },
           'edited': false,
           'active': true,
         }, synced: false)
@@ -315,6 +329,16 @@ class EntryController extends GetxController {
     final online = data['mode'] == 'online';
     final allocation = (server?['allocation_text'] as String?) ?? localText;
     final baaki = openAccounts.fold(0, (s, a) => s + a.baakiPaise);
+    // kis khate me kitna: server ne baanta ho to wahi, warna phone ka hisaab. "Kab tak bhara" = khaton ka abhi ka jod.
+    final List<(int, DateTime, int)> parts = server == null
+        ? (result.value?.parts ?? const <(int, DateTime, int)>[])
+        : [
+            for (final a in (server['allocations'] as List? ?? const []).cast<Map>())
+              (a['rd_account_id'] as int, DateTime.parse(a['for_date'] as String), Fmt.toPaise('${a['amount']}') ?? 0),
+          ];
+    final int extra = (Fmt.toPaise(data['amount'] as String) ?? 0) - parts.fold<int>(0, (s, p) => s + p.$3);
+    final filled = Hisaab.fill(Hisaab.slots(_jsons, skipSundays: _skipSundays), Hisaab.jamaApp(_jsons));
+    final split = splitRows(parts, filled);
     String? link;
     if (send && c.hasMobile) {
       final text = MessageText.forPayment(
@@ -325,7 +349,7 @@ class EntryController extends GetxController {
         mode: data['mode'] as String,
         date: DateTime.parse(data['received_on'] as String),
         liya: online ? 'Online' : _liya(),
-        hisaab: allocation,
+        hisaab: Hisaab.bits(parts, extra, labels).join('\n'), // har khata alag line
       );
       link = MessageText.link(c.messageChannel, c.mobile, text);
     }
@@ -339,6 +363,7 @@ class EntryController extends GetxController {
       'date': data['received_on'],
       'receipt_no': _receiptNo,
       'allocation_text': allocation,
+      'split': split,
       'baaki': Fmt.paiseToText(baaki),
       'synced': server != null,
       'link': link,

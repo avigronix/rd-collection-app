@@ -20,10 +20,10 @@ from app.models import Customer, Message, Payment, RdAccount, User
 # type: (label, default text)
 TEMPLATES = {
     "paisa_jama": ("Paisa jama",
-                   "{naam} ji, RD me {amount} jama ({mode}), {date}. Liya: {liya}. {hisaab}. "
+                   "{naam} ji, RD me {amount} jama ({mode}), {date}. Liya: {liya}.\n{hisaab}\n"
                    "Is mahine: {mahina_jama} / {mahina_yog} · Baaki {mahina_shesh}"),
     "kam_diya": ("Kam diya",
-                 "{naam} ji, RD me {amount} jama ({mode}), {date}. Liya: {liya}. {hisaab}. "
+                 "{naam} ji, RD me {amount} jama ({mode}), {date}. Liya: {liya}.\n{hisaab}\n"
                  "Aaj tak {baaki} baaki. Is mahine: {mahina_jama} / {mahina_yog}"),
     "reminder": ("Reminder",
                  "{naam} ji, aapke RD me aaj tak {baaki} baaki hai. Kripya jama karein. "
@@ -139,12 +139,13 @@ def payment_values(db: Session, payment: Payment) -> tuple[Customer, dict]:
     if payment.mode == "cash" and payment.collected_by:
         liya = crud.get(db, User, payment.collected_by).name
     values = customer_values(db, customer)
-    from app.routers.payments import payment_text
+    from app.routers.payments import payment_bits
     from app.models import Allocation
-    parts = crud.list_all(db, Allocation, filters={"payment_id": payment.id})
-    text = payment_text(db, payment, parts)
+    parts = crud.list_all(db, Allocation, filters={"payment_id": payment.id},
+                          order_by=[Allocation.for_date, Allocation.rd_account_id])
     values.update(amount=rupees(payment.amount), mode="Cash" if payment.mode == "cash" else "Online",
-                  date=dmy(payment.received_on), liya=liya, hisaab=text.split(" = ", 1)[-1])
+                  date=dmy(payment.received_on), liya=liya,
+                  hisaab="\n".join(payment_bits(db, payment, parts)))  # har khata alag line
     return customer, values
 
 

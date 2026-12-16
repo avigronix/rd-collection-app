@@ -10,6 +10,7 @@ import '../../core/ui.dart';
 import '../../widgets/avatar.dart';
 import '../../widgets/loading_button.dart';
 import '../../widgets/month_calendar.dart';
+import '../../widgets/split_list.dart';
 import '../../widgets/states.dart';
 import '../../widgets/section_title.dart';
 import 'entry_controller.dart';
@@ -237,24 +238,7 @@ class EntryView extends GetView<EntryController> {
         if (split.isEmpty && extra == 0)
           const Text(S.ruleHelp, style: TextStyle(fontSize: 13))
         else ...[
-          const Text(S.splitTitle, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.muted)),
-          for (final (acc, days, paise) in split)
-            Padding(
-              key: ValueKey('split-${acc.id}'),
-              padding: const EdgeInsets.only(top: 8),
-              child: Row(children: [
-                const Icon(Icons.check_circle, color: Brand.primary, size: 20),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(acc.label, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-                    Text(days, style: muted),
-                  ]),
-                ),
-                Text(rs(paise),
-                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17, color: Brand.primaryDark)),
-              ]),
-            ),
+          SplitList(split),
           if (extra > 0) ...[
             const SizedBox(height: 8),
             Text(S.extraWarn(rs(extra)), style: const TextStyle(color: AppColors.cashChipText, fontWeight: FontWeight.w600)),

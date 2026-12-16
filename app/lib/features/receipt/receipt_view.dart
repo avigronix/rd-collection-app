@@ -4,6 +4,7 @@ import '../../core/formatters.dart';
 import '../../core/strings.dart';
 import '../../core/theme.dart';
 import '../../core/ui.dart';
+import '../../widgets/split_list.dart';
 import '../../widgets/states.dart';
 import 'receipt_controller.dart';
 
@@ -14,6 +15,7 @@ class ReceiptView extends GetView<ReceiptController> {
   @override
   Widget build(BuildContext context) {
     final d = controller.data;
+    final split = [for (final r in (d['split'] as List? ?? const [])) Map<String, String>.from(r as Map)];
     return Scaffold(
       appBar: AppBar(title: const Text(S.receiptTitle), automaticallyImplyLeading: false),
       body: !controller.hasData
@@ -37,8 +39,13 @@ class ReceiptView extends GetView<ReceiptController> {
                     _row(S.din, Fmt.date(d['date'])),
                     if ((d['paid_by'] as String? ?? '').isNotEmpty) _row(S.paidBy, d['paid_by'] as String),
                     _row(S.liya, '${d['mode'] == 'online' ? S.online : S.cash} · ${d['liya'] ?? ''}'),
-                    if ((d['allocation_text'] as String? ?? '').isNotEmpty) _row(S.hisaab, d['allocation_text'] as String),
+                    if (split.isEmpty && (d['allocation_text'] as String? ?? '').isNotEmpty)
+                      _row(S.hisaab, d['allocation_text'] as String),
                     _row(S.baakiAfter, Fmt.rupees(d['baaki'])),
+                    if (split.isNotEmpty) ...[
+                      const Divider(height: 24),
+                      SplitList(split),
+                    ],
                   ]),
                 ),
               ),

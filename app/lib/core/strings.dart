@@ -310,7 +310,8 @@ class S {
   static String rozKul(String total, String parts) => 'Roz kul $total = $parts';
   static String startsOn(String label, String date) => '$label: $date se shuru';
   static const splitTitle = 'KIS KHATE ME KITNA';
-  static const extraShort = 'Saari kisht se zyada';
+  static String paidTill(String date) => 'Ab $date tak bhara';
+  static String entryTotal(String amount) => 'Kul entry $amount';
   static const previewGuess = 'Andaza (net nahi) — sync ke baad pakka';
 
   // raseed

@@ -7,9 +7,9 @@ class MessageText {
   MessageText._();
 
   static const defaults = {
-    'paisa_jama': '{naam} ji, RD me {amount} jama ({mode}), {date}. Liya: {liya}. {hisaab}. '
+    'paisa_jama': '{naam} ji, RD me {amount} jama ({mode}), {date}. Liya: {liya}.\n{hisaab}\n'
         'Is mahine: {mahina_jama} / {mahina_yog} · Baaki {mahina_shesh}',
-    'kam_diya': '{naam} ji, RD me {amount} jama ({mode}), {date}. Liya: {liya}. {hisaab}. '
+    'kam_diya': '{naam} ji, RD me {amount} jama ({mode}), {date}. Liya: {liya}.\n{hisaab}\n'
         'Aaj tak {baaki} baaki. Is mahine: {mahina_jama} / {mahina_yog}',
   };
 
@@ -19,7 +19,8 @@ class MessageText {
   static String fill(String template, Map<String, String> values) =>
       template.replaceAllMapped(RegExp(r'\{(\w+)\}'), (m) => values[m[1]] ?? m[0]!);
 
-  /// Entry ka message. accounts = entry ke BAAD ke customer ke khate; hisaab = "1–6 Dec ₹600" (bina "₹600 =").
+  /// Entry ka message. accounts = entry ke BAAD ke customer ke khate; hisaab = har khata alag line
+  /// ("RD ..1234: 1–6 Dec ₹600\nKhata 2: 4–5 Dec ₹400"; ek khata => "1–6 Dec ₹600").
   static String forPayment({
     required Map<String, String> templates,
     required Map<String, dynamic> customer,
@@ -51,7 +52,7 @@ class MessageText {
       'mode': mode == 'online' ? 'Online' : 'Cash',
       'date': Fmt.date(date),
       'liya': liya,
-      'hisaab': hisaab.contains(' = ') ? hisaab.split(' = ').sublist(1).join(' = ') : hisaab,
+      'hisaab': hisaab,
     };
     final template = (templates[type]?.isNotEmpty ?? false) ? templates[type]! : defaults[type]!;
     var text = fill(template, values);

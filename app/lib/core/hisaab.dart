@@ -152,11 +152,29 @@ class Hisaab {
   /// [(12 Dec, 100), (13 Dec, 100)] => "12–13 Dec ₹200"; ek din => "12 Dec ₹100".
   static String daysText(List<(DateTime, int)> rows) => '${daysRange(rows)} ${_rs(rows.fold(0, (s, r) => s + r.$2))}';
 
-  /// Is entry ka paisa khata-wise: {khata id: [(din, paise)]} — khaton ka kram wahi jo bharne ka.
-  static Map<int, List<(DateTime, int)>> byAccount(HisaabResult r) {
+  /// Entry ka paisa khata-wise: {khata id: [(din, paise)]} — khaton ka kram wahi jo bharne ka.
+  /// parts = phone ka hisaab (HisaabResult.parts) ya server ke allocations.
+  static Map<int, List<(DateTime, int)>> group(List<(int, DateTime, int)> parts) {
     final out = <int, List<(DateTime, int)>>{};
-    for (final (acc, day, v) in r.parts) {
+    for (final (acc, day, v) in parts) {
       (out[acc] ??= []).add((day, v));
+    }
+    return out;
+  }
+
+  /// Har khata ke din kis din tak poore bhare hain (bharaav `filled` ke hisaab se). Ek bhi din poora nahi => null.
+  static Map<int, DateTime?> paidTill(List<Map<String, dynamic>> accounts, Map<(int, DateTime), int> filled,
+      {bool skipSundays = false}) {
+    final out = <int, DateTime?>{};
+    for (final a in accounts) {
+      final id = a['id'] as int;
+      DateTime? till;
+      final days = dues(a, skipSundays: skipSundays).entries.toList()..sort((x, y) => x.key.compareTo(y.key));
+      for (final e in days) {
+        if ((filled[(id, e.key)] ?? 0) < e.value) break;
+        till = e.key;
+      }
+      out[id] = till;
     }
     return out;
   }
@@ -169,17 +187,23 @@ class Hisaab {
     return !from.isAfter(today) && !lastDueDay(a).isBefore(today);
   }
 
-  /// "₹600 = 3–8 Dec ₹600" / "₹1,000 = RD ..1234: 1–6 Dec ₹600 · Khata 2: 4–5 Dec ₹400" / "· ₹X kisht se zyada".
-  static String text(int amount, HisaabResult r, Map<int, String> labels) {
-    final byAccount = Hisaab.byAccount(r);
-    final bits = <String>[
+  /// Har khate ka hissa alag: ["RD ..1234: 1–6 Dec ₹600", "Khata 2: 4–5 Dec ₹400", "₹X kisht se zyada"].
+  /// Ek hi khata => bina naam. Raseed ek line me (" · "), WhatsApp alag lines me (server ke allocation_bits jaisa).
+  static List<String> bits(List<(int, DateTime, int)> parts, int extra, Map<int, String> labels) {
+    final byAccount = group(parts);
+    return [
       for (final e in byAccount.entries)
         byAccount.length > 1 && (labels[e.key] ?? '').isNotEmpty
             ? '${labels[e.key]}: ${daysText(e.value)}'
             : daysText(e.value),
-      if (r.extra > 0) '${_rs(r.extra)} kisht se zyada',
+      if (extra > 0) '${_rs(extra)} kisht se zyada',
     ];
-    return bits.isEmpty ? _rs(amount) : '${_rs(amount)} = ${bits.join(' · ')}';
+  }
+
+  /// "₹600 = 3–8 Dec ₹600" / "₹1,000 = RD ..1234: 1–6 Dec ₹600 · Khata 2: 4–5 Dec ₹400" / "· ₹X kisht se zyada".
+  static String text(int amount, HisaabResult r, Map<int, String> labels) {
+    final b = bits(r.parts, r.extra, labels);
+    return b.isEmpty ? _rs(amount) : '${_rs(amount)} = ${b.join(' · ')}';
   }
 
   // ---------------------------------------------------------------- khata ka naya jod (bina net entry ke baad)

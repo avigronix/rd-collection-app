@@ -242,9 +242,8 @@ def days_text(parts: list[tuple[date, Decimal]]) -> str:
     return f"{first}–{short_day(days[-1])} {rupees(total)}"
 
 
-def allocation_text(amount: Decimal, parts: list, labels: dict | None = None, extra: Decimal = ZERO) -> str:
-    """parts = [(account, day, amount)]. Ek khata: '₹600 = 3–8 Dec ₹600'.
-    Kai khate: '₹2,000 = Khata 1: 12–14 Dec ₹1,000 · Khata 2: 12–14 Dec ₹1,000'."""
+def allocation_bits(parts: list, labels: dict | None = None, extra: Decimal = ZERO) -> list[str]:
+    """Har khate ka hissa alag: ['Khata 1: 12–14 Dec ₹1,000', 'Khata 2: 12–14 Dec ₹1,000'] (ek khata => bina naam)."""
     by_account: dict = defaultdict(list)
     for acc, day, part in parts:
         by_account[acc].append((day, part))
@@ -255,6 +254,13 @@ def allocation_text(amount: Decimal, parts: list, labels: dict | None = None, ex
         bits.append(f"{label}: {text}" if label and len(by_account) > 1 else text)
     if extra > 0:
         bits.append(f"{rupees(extra)} kisht se zyada")
+    return bits
+
+
+def allocation_text(amount: Decimal, parts: list, labels: dict | None = None, extra: Decimal = ZERO) -> str:
+    """parts = [(account, day, amount)]. Ek khata: '₹600 = 3–8 Dec ₹600'.
+    Kai khate: '₹2,000 = Khata 1: 12–14 Dec ₹1,000 · Khata 2: 12–14 Dec ₹1,000'."""
+    bits = allocation_bits(parts, labels, extra)
     return f"{rupees(amount)} = " + " · ".join(bits) if bits else rupees(amount)
 
 
@@ -336,6 +342,7 @@ def reallocate_customer(db: Session, customer_id: int) -> Result:
                 db.delete(row)
             for acc, day, amount in parts:
                 db.add(Allocation(payment_id=payment.id, rd_account_id=acc, for_date=day, amount=amount))
+            payment.updated_at = func.now()  # hissa badla => sync me phone ko naya hissa (shares) mile
         # allocation flag is recalculated; other flags (from sync / edit) stay
         other = [f for f in (payment.flags or []) if f not in ("advance_limit_se_aage", FLAG_OVER_ALL)]
         new_flags = other + ([FLAG_OVER_ALL] if result.extra[payment.id] > 0 else [])

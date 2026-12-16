@@ -4,7 +4,9 @@ Collector: sirf cash, tareekh hamesha aaj; apni entry ka amount badal sakta hai 
 nahi diya (handover confirm). Admin: sab + edit/delete (wajah ke saath).
 create_payment() is the ONE function that saves an entry; sync push and statement matching use it too."""
 import uuid
+from collections import defaultdict
 from datetime import date, datetime, timezone
+from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import or_, select
@@ -21,9 +23,10 @@ from app.logic.allocation import (
     FLAG_SCOPE,
     ZERO,
     account_label,
-    allocation_text,
+    allocation_bits,
     customer_accounts,
     reallocate_customer,
+    rupees,
 )
 from app.logic.dates import INDIA, today_india
 from app.models import Allocation, AuditLog, Customer, Handover, Payment, RdAccount, User
@@ -96,29 +99,35 @@ def with_names(db: Session, payments: list[Payment], account_id: int | None = No
     """Add collector_name to each payment ("Online" for online). account_id => is khate me kitna gaya."""
     ids = {p.collected_by for p in payments if p.collected_by}
     names = {u.id: u.name for u in crud.list_all(db, User, filters={"id": list(ids)}, only_active=False)} if ids else {}
-    shares = {}
-    if account_id and payments:
-        for a in crud.list_all(db, Allocation, filters={"rd_account_id": account_id},
-                               where=[Allocation.payment_id.in_([p.id for p in payments])]):
-            shares[a.payment_id] = shares.get(a.payment_id, ZERO) + a.amount
+    shares = defaultdict(lambda: defaultdict(Decimal))  # {payment id: {khata id: kitna}}
+    if payments:
+        for a in crud.list_all(db, Allocation, where=[Allocation.payment_id.in_([p.id for p in payments])]):
+            shares[a.payment_id][a.rd_account_id] += a.amount
     out = []
     for p in payments:
         data = PaymentOut.model_validate(p).model_dump()
         data["collector_name"] = "Online" if p.mode == "online" else names.get(p.collected_by)
+        data["shares"] = dict(shares.get(p.id, {}))
         if account_id:
-            data["account_amount"] = shares.get(p.id, ZERO)
+            data["account_amount"] = shares.get(p.id, {}).get(account_id, ZERO)
         out.append(data)
     return out
 
 
-def payment_text(db: Session, payment: Payment, parts: list[Allocation]) -> str:
-    """'₹600 = 3–8 Dec ₹600' (kai khate: har khate ka alag)."""
+def payment_bits(db: Session, payment: Payment, parts: list[Allocation]) -> list[str]:
+    """Har khate ka hissa alag ('RD ..1234: 3–8 Dec ₹600') — raseed ek line me, message alag lines me."""
     accounts = {a.id: a for a in crud.list_all(db, RdAccount, filters={"id": {p.rd_account_id for p in parts}},
                                                only_active=False)} if parts else {}
     labels = {i: account_label(a) for i, a in accounts.items()}
     placed = sum((p.amount for p in parts), ZERO)
-    return allocation_text(payment.amount, [(p.rd_account_id, p.for_date, p.amount) for p in parts], labels,
+    return allocation_bits([(p.rd_account_id, p.for_date, p.amount) for p in parts], labels,
                            extra=payment.amount - placed if payment.active else ZERO)
+
+
+def payment_text(db: Session, payment: Payment, parts: list[Allocation]) -> str:
+    """'₹600 = 3–8 Dec ₹600' (kai khate: har khate ka alag)."""
+    bits = payment_bits(db, payment, parts)
+    return f"{rupees(payment.amount)} = " + " · ".join(bits) if bits else rupees(payment.amount)
 
 
 def payment_detail(db: Session, payment: Payment, already_saved: bool = False) -> dict:

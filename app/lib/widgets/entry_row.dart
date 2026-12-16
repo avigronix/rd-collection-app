@@ -7,15 +7,19 @@ import 'states.dart';
 
 /// Ek entry ki line: Cash/UPI, din, Edited / Sync baaki chip, kisne liya, raseed no., amount.
 class EntryRow extends StatelessWidget {
-  const EntryRow(this.p, {super.key, this.extra, this.onTap});
+  const EntryRow(this.p, {super.key, this.extra, this.onTap, this.accountId});
 
   final Payment p;
+  final int? accountId; // khata page: bada amount = is khate ka hissa, neeche "Kul entry ₹X"
   final String? extra; // jaise customer ka naam (Hisaab list)
   final VoidCallback? onTap; // admin: edit / delete
 
   @override
   Widget build(BuildContext context) {
     final online = p.isOnline;
+    // ek entry kai khaton me bant-ti hai: khata page par sirf is khate ka hissa bada, poori entry chhoti
+    final share = accountId == null ? null : p.shareFor(accountId!);
+    final split = share != null && share != Fmt.toPaise(p.amount);
     return ListTile(
       onTap: onTap,
       leading: Container(
@@ -47,7 +51,15 @@ class EntryRow extends StatelessWidget {
         if (p.receiptNo != null) '#${p.receiptNo}',
         if (p.note != null && p.note!.isNotEmpty) p.note!,
       ].join(' · ')),
-      trailing: Text(Fmt.rupees(p.amount), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+      trailing: !split
+          ? Text(Fmt.rupees(p.amount), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16))
+          : Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
+              Text(Fmt.rupees(Fmt.paiseToText(share)),
+                  key: const ValueKey('entry-share'),
+                  style: TextStyle(
+                      fontWeight: FontWeight.w800, fontSize: 16, color: share == 0 ? AppColors.muted : null)),
+              Text(S.entryTotal(Fmt.rupees(p.amount)), style: const TextStyle(color: AppColors.muted, fontSize: 12)),
+            ]),
     );
   }
 }

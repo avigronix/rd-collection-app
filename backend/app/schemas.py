@@ -392,6 +392,7 @@ class PaymentOut(ORMModel):
     server_received_at: datetime
     updated_at: datetime
     account_amount: Decimal | None = None  # khate ki list me: is entry ka kitna is khate me gaya
+    shares: dict[int, Decimal] = {}  # {khata id: kitna gaya} — khata page par "is khate me ₹X"
 
 
 class PaymentDetail(PaymentOut):

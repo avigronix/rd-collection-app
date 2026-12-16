@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import '../core/formatters.dart';
+
 /// Ek entry (cash/online). Server se aayi (synced) ya phone me bani (sync baaki — A3/A4).
 class Payment {
   Payment(this.json, {this.synced = true});
@@ -38,4 +40,12 @@ class Payment {
   bool get active => json['active'] as bool? ?? true;
   String? get note => json['note'] as String?;
   String? get paidByName => json['paid_by_name'] as String?; // parivaar: kisne diya (null = customer khud)
+
+  /// Is entry ka kitna is khate me gaya (paise). Server/phone ne hissa na bataya ho (purani entry) => null.
+  int? shareFor(int accountId) {
+    final shares = json['shares'];
+    if (shares is! Map || shares.isEmpty) return null;
+    final v = shares['$accountId'];
+    return v == null ? 0 : Fmt.toPaise('$v') ?? 0;
+  }
 }
