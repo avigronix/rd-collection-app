@@ -610,6 +610,8 @@ class S {
   static const blocked = 'Block';
   static const blockUser = 'Block karo';
   static const unblockUser = 'Chalu karo';
+  static String blockPendingWarn(int n) =>
+      'Dhyan dein: is phone me $n entry sync baaki hain. Block ke baad ye server par nahi aa payengi — pehle collector se "Abhi sync karo" karwa lein.';
   static String blockConfirm(String name) => '$name ko block karein? Wo turant login nahi kar payega.';
   static String unblockConfirm(String name) => '$name ko chalu karein? Wo phir se login kar payega.';
   static const userBlocked = 'Block ho gaya — ab login nahi kar payega';

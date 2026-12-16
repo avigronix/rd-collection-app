@@ -101,7 +101,10 @@ class _UserCard extends GetView<UsersController> {
                 key: ValueKey('block-${u['id']}'),
                 style: TextButton.styleFrom(foregroundColor: active ? AppColors.dangerText : AppColors.successText),
                 onPressed: () async {
-                  final ask = active ? S.blockConfirm(name) : S.unblockConfirm(name);
+                  // phone me sync baaki entry: block ke baad server par nahi aa payengi (pehle sync karwa lein)
+                  final ask = active
+                      ? S.blockConfirm(name) + (pending > 0 ? '\n\n${S.blockPendingWarn(pending)}' : '')
+                      : S.unblockConfirm(name);
                   if (await confirmDialog(context, ask, yes: active ? S.blockUser : S.unblockUser)) {
                     controller.setBlocked(u, active);
                   }
