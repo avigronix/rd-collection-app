@@ -232,6 +232,9 @@ def deposit(body: DepositIn, admin: User = Depends(admin_only), db: Session = De
     on = body.deposited_on or today_india()
     if on > today_india():
         raise HTTPException(400, "Jama ki date aage ki nahi ho sakti")
+    if crud.count(db, PoSchedule, filters={"reference_no": body.reference_no.strip()}) > 0:
+        # "Jama" do baar daba (net slow) => agli kisht galti se jama na ho
+        raise HTTPException(400, f"Ref {body.reference_no.strip()} pehle hi save hai — dobara jama nahi")
     if len({i.rd_account_id for i in body.items}) != len(body.items):
         raise HTTPException(400, "Ek account ek hi baar likhein (mahine badha dein)")
     accounts = {a.id: a for a in crud.list_all(db, RdAccount, filters={"id": {i.rd_account_id for i in body.items}})}

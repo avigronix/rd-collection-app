@@ -12,7 +12,8 @@ from app.auth import customer_scope, hash_secret, require_role
 from app.db import get_db
 from app.logic.matching import claims_left
 from app.logic.qr_code import ensure_customer_code
-from app.models import Customer, RdAccount, User
+from app.logic.allocation import BAND
+from app.models import Customer, Payment, RdAccount, User
 from app.routers.accounts import accounts_out, qr_out
 from app.routers.share import khata_url
 from app.schemas import (
@@ -158,6 +159,12 @@ def update_customer(customer_id: int, body: CustomerUpdate, admin: User = Depend
 def delete_customer(customer_id: int, admin: User = Depends(admin_only), db: Session = Depends(get_db)):
     """Customer hatao (data mitta nahi, sirf chhup jaata hai). Customer ka login bhi band."""
     customer = crud.get_or_404(db, Customer, customer_id)
+    # paisa kabhi nazar se gayab na ho (purana QR chalta rehta hai): chalu khata / jama paisa => mana
+    if any(a.status not in BAND for a in crud.list_all(db, RdAccount, filters={"customer_id": customer.id})):
+        raise HTTPException(400, "Is customer ke chalu khate hain — pehle khate band karein")
+    if crud.count(db, Payment, filters={"customer_id": customer.id}):
+        raise HTTPException(400, "Is customer ka paisa jama hai — hata nahi sakte. Khate 'closed' kar dein "
+                                 "(list se hat jayega, hisaab audit ke liye rahega)")
     crud.soft_delete(db, Customer, customer.id, commit=False)
     login_user = crud.get_by(db, User, customer_id=customer.id, role="customer")
     if login_user:

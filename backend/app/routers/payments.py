@@ -285,6 +285,19 @@ def check_collector_edit(db: Session, user: User, payment: Payment, body: Paymen
         raise HTTPException(403, "Is din ka cash admin ko mil chuka hai — ab sirf admin badal sakta hai")
 
 
+def check_bank_edit(db: Session, payment: Payment, fields: dict) -> None:
+    """Bank ka paisa = bank ka sach. Statement se bani entry ka amount / tareekh / Cash-Online nahi badalta
+    (galat customer me juda => Online milan me 'Wapas lo'). Haath ki Online entry jisme statement ka paisa gina
+    ja chuka: usse kam amount / Cash nahi."""
+    if payment.bank_txn_id and any(fields[k] != getattr(payment, k) for k in ("amount", "mode", "received_on")):
+        raise HTTPException(400, "Ye entry bank statement se aayi hai — amount, tareekh, Cash/Online nahi badal "
+                                 "sakte. Galat customer me judi ho to Online milan me 'Wapas lo' karein")
+    got = crud.sum_of(db, BankTxn, "amount", filters={"payment_id": payment.id})
+    if got > 0 and (fields["mode"] != "online" or fields["amount"] < got):
+        raise HTTPException(400, f"Is entry me bank statement ka {rupees(got)} gina ja chuka hai — "
+                                 f"isse kam ya Cash nahi kar sakte")
+
+
 @router.patch("/{payment_id}", response_model=PaymentDetail)
 def edit_payment(payment_id: int, body: PaymentEdit, user: User = Depends(staff),
                  db: Session = Depends(get_db)):
@@ -303,6 +316,7 @@ def edit_payment(payment_id: int, body: PaymentEdit, user: User = Depends(staff)
                    "collected_by": payment.collected_by}
         changes = body.model_dump(exclude_unset=True, exclude={"reason", "note", "paid_by_name"})
         fields = build_fields(db, user, {**current, **changes})
+        check_bank_edit(db, payment, fields)
     for name in ("note", "paid_by_name"):  # paisa nahi badalta, bas likha hua
         if name in body.model_fields_set:
             fields[name] = getattr(body, name)

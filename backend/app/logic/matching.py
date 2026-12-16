@@ -158,20 +158,23 @@ def release_txn(db: Session, txn: BankTxn, note: str) -> None:
 
 def claim_progress(db: Session, customer_id: int) -> list[tuple[Visit, object]]:
     """Customer ke khule dave (pending / not_found) + har dave ke liye uske ±2 din me kitna online paisa mila.
-    Purane dave pehle; ek rupaya do dave me nahi ginta (₹500 bataya, ₹300 aaya => mila 300, baaki 200)."""
-    claims = crud.list_all(db, Visit, filters={"customer_id": customer_id, "result": "online"},
-                           where=[Visit.claim_status.in_(["pending", "not_found"])],
-                           order_by=[Visit.visit_on, Visit.id])
-    if not claims:
+    Purane dave pehle — poore ho chuke (matched) dave bhi apna hissa pehle lete hain, taaki ek rupaya do dave me
+    na gine (₹500 bataya, ₹300 aaya => mila 300, baaki 200)."""
+    open_claims_ = crud.list_all(db, Visit, filters={"customer_id": customer_id, "result": "online"},
+                                 where=[Visit.claim_status.in_(["pending", "not_found"])])
+    if not open_claims_:
         return []
-    low = min(c.visit_on for c in claims) - timedelta(days=CLAIM_DAYS)
-    high = max(c.visit_on for c in claims) + timedelta(days=CLAIM_DAYS)
+    low = min(c.visit_on for c in open_claims_) - timedelta(days=2 * CLAIM_DAYS)
+    high = max(c.visit_on for c in open_claims_)
+    claims = crud.list_all(db, Visit, filters={"customer_id": customer_id, "result": "online"},
+                           where=[Visit.claim_status.in_(["pending", "not_found", "matched"]),
+                                  Visit.visit_on >= low, Visit.visit_on <= high],
+                           order_by=[Visit.visit_on, Visit.id])
     pays = crud.list_all(db, Payment, filters={"customer_id": customer_id, "mode": "online"},
-                         where=[Payment.received_on >= low, Payment.received_on <= high],
+                         where=[Payment.received_on >= low - timedelta(days=CLAIM_DAYS),
+                                Payment.received_on <= high + timedelta(days=CLAIM_DAYS)],
                          order_by=[Payment.received_on, Payment.id])
-    used = {v.bank_txn_id for v in crud.list_all(db, Visit, filters={"customer_id": customer_id,
-                                                                     "claim_status": "matched"})} - {None}
-    free = [[p, p.amount] for p in pays if p.bank_txn_id is None or p.bank_txn_id not in used]  # [entry, bacha]
+    free = [[p, p.amount] for p in pays]  # [entry, kitna bacha]
     out = []
     for claim in claims:
         got = ZERO
@@ -183,7 +186,8 @@ def claim_progress(db: Session, customer_id: int) -> list[tuple[Visit, object]]:
             take = min(item[1], claim.amount - got)
             got += take
             item[1] -= take
-        out.append((claim, got))
+        if claim.claim_status != "matched":
+            out.append((claim, got))
     return out
 
 

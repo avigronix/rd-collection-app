@@ -89,6 +89,8 @@ def new_handover(body: HandoverIn, user: User = Depends(staff), db: Session = De
         raise HTTPException(400, "Amount 0 se zyada ho")
     data = {"amount": body.amount, "note": body.note, "given_on": today_india()}
     if user.role == "collector":
+        if crud.count(db, Handover, filters={"collector_id": user.id, "status": "pending"}):
+            raise HTTPException(400, "Pehla handover abhi admin ke paas confirm hona baaki hai")  # do baar na jaye
         data.update(collector_id=user.id, status="pending")
     else:
         collector = crud.get(db, User, body.collector_id) if body.collector_id else None
